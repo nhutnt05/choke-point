@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Choke Point: rehearse the announcement before you make it</title>
+  <meta name="description" content="Rain hits a packed festival yard. Choose the announcement, then watch 1,330 people react.">
+  <meta name="theme-color" content="#d3dcdc">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2a900'/%3E%3Cpath d='M5 5l9 11-9 11M27 5l-9 11 9 11' fill='none' stroke='%2312363b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header>
+    <h1>Choke Point</h1>
+    <p>Rehearse the announcement before you make it.</p>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="The festival yard, seen from above">
+      <canvas id="yard" role="img" aria-label="Animated view of the crowd. The numbers beside the announcement describe what is happening."></canvas>
+      <p id="caption" class="caption" hidden></p>
+      <ul class="key">
+        <li><i class="free"></i>Room to move</li>
+        <li><i class="crowded"></i>Crowded</li>
+        <li><i class="danger"></i>Dangerously packed</li>
+      </ul>
+    </section>
+
+    <div class="desk">
+      <form id="announcement" class="script">
+        <p class="say">
+          <select id="timing" aria-label="Timing">
+            <option value="0">Everyone, leave now</option>
+            <option value="15">One side at a time, 15 seconds apart</option>
+            <option value="25">One side at a time, 25 seconds apart</option>
+            <option value="40">One side at a time, 40 seconds apart</option>
+          </select>
+        </p>
+        <p class="lines">
+          <label>East side, use <select data-zone="2"></select></label>
+          <label>Middle, use <select data-zone="1"></select></label>
+          <label>West side, use <select data-zone="0"></select></label>
+          <label>Queue in the lane, <select id="queue"><option value="0">no message</option><option value="1">turn back</option></select></label>
+        </p>
+        <p class="actions">
+          <button id="go" type="submit">Announce it</button>
+          <label class="speed">Speed <select id="speed">
+            <option value="1">real time</option><option value="3">3×</option><option value="6" selected>6×</option><option value="12">12×</option>
+          </select></label>
+          <label class="check"><input id="voice" type="checkbox" checked> Read it aloud</label>
+        </p>
+      </form>
+
+      <section id="outcome" class="outcome" aria-live="polite"></section>
+    </div>
+
+    <section class="proof" id="proof" hidden>
+      <div>
+        <h2>Was that luck?</h2>
+        <p>One crowd proves little. Repeat both announcements with 20 different random crowds.</p>
+        <button id="repeat" type="button">Test 20 random crowds</button>
+        <p id="progress" role="status"></p>
+      </div>
+      <div id="chart"></div>
+    </section>
+
+    <section class="notes">
+      <details id="crowd">
+        <summary>Change how the crowd behaves</summary>
+        <p>These are assumptions, not facts. Change them and see whether your announcement still works.</p>
+        <label>People who follow instructions <output id="followOut"></output><input id="follow" type="range" min="0" max="100" step="5"></label>
+        <label>People who leave the way they came in, if no gate is named <output id="habitOut"></output><input id="habit" type="range" min="0" max="100" step="5"></label>
+        <button id="shuffle" type="button">Use a different random crowd</button>
+      </details>
+      <details>
+        <summary>How far to trust this</summary>
+        <p>Each person walks towards a gate, keeps a little distance and gets pushed when bodies touch, following the <a href="https://arxiv.org/abs/cond-mat/0009448">social force model</a>. Nothing in the code says which announcement is better.</p>
+        <p>The physics was matched to an <a href="https://arxiv.org/abs/physics/0702004">experiment</a> in which 60 people walked through a gap. People per second, for each metre of width:</p>
+        <table>
+          <thead><tr><th scope="col">Gap</th><th scope="col">Experiment</th><th scope="col">Choke Point</th></tr></thead>
+          <tbody id="calibration"></tbody>
+        </table>
+        <p>“Dangerously packed” here means 6 or more people per square metre around someone. The model does not predict injuries, and how people respond to an announcement is assumed, not measured. The yard is fictional.</p>
+        <p><strong>Use it to compare plans and start a conversation, never as a safety certificate.</strong></p>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

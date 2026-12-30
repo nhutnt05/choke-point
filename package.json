@@ -1,0 +1,25 @@
+{
+  "name": "choke-point",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/hind": "^6.0.0",
+    "@fontsource/khand": "^6.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build --base=./",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "calibrate": "node --experimental-strip-types --no-warnings scripts/calibrate.ts",
+    "compare": "node --experimental-strip-types --no-warnings scripts/feasibility.ts"
+  }
+}

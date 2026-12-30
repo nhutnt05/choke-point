@@ -1,0 +1,27 @@
+[
+  {
+    "width": 0.8,
+    "measured": 1.61,
+    "simulated": 1.56
+  },
+  {
+    "width": 0.9,
+    "measured": 1.86,
+    "simulated": 1.75
+  },
+  {
+    "width": 1,
+    "measured": 1.9,
+    "simulated": 1.94
+  },
+  {
+    "width": 1.1,
+    "measured": 1.93,
+    "simulated": 2.06
+  },
+  {
+    "width": 1.2,
+    "measured": 1.97,
+    "simulated": 2.09
+  }
+]
