@@ -17,8 +17,31 @@ same crowd in the same rain.
 3. Press **Announce it** and compare your result with "Everyone, leave now".
 4. Press **Test 20 random crowds** to see whether you were just lucky.
 5. Press **Challenge a friend**. They get the same crowd and your result to beat.
+6. Think it is easy? Press **Live, hard**.
 
 The whole simulation runs in your browser. There is no account to make and no server behind it.
+
+## Live, hard
+
+![A live night: the south gate is shut and the loudspeaker is busy](public/live.png)
+
+A plan is made in peace. On a live night the crowd is already moving, and you give orders while it happens.
+
+- The loudspeaker says one thing at a time, and each order takes four seconds.
+- Every night hides trouble that nobody announces: a side gate shuts, then the other one does. One side can hardly hear
+  you. A rumour sends people running. You only find out by watching the crowd.
+- People who are left waiting lose patience, and they trust you less each time you change your mind.
+- You get up to 70 marks for safety and 30 for speed. Afterwards you see what went wrong.
+
+We measured how hard it is, with scripted orders:
+
+| Player | Score out of 100 |
+|---|--:|
+| Says nothing (nights 1–12) | 18 (6–22) |
+| The suggested plan from the planning mode, never corrected (nights 1–12) | 41 (17–65) |
+| Computer search that replays the same night 36 times (nights 1–8) | 82 (62–100) |
+
+The figures are medians, with the range in brackets. No person has been tested yet.
 
 ## What the words change
 
@@ -68,13 +91,14 @@ to repeat this.
 | 1.1 m | 1.93 | 2.06 |
 | 1.2 m | 1.97 | 2.09 |
 
-- **A challenge link cannot fake its result.** It carries the announcement, not the number. Your friend's browser runs
-  it again. That works because the engine only uses arithmetic that every browser rounds the same way.
+- **A challenge link cannot fake its result.** It carries the announcement, or the orders of a live night, not the
+  number. Your friend's browser runs it again. That works because the engine only uses arithmetic that every browser rounds the same way.
 
 ## Limits
 
 - It compares plans. **It is not a safety certificate and does not predict injuries.**
-- The yard is fictional, and so are the shares of people who follow instructions.
+- The yard is fictional, and so are the shares of people who follow instructions. The trouble on live nights is invented
+  to make them hard, not taken from real events.
 - The calibration covers calm people in narrow gaps, not a panicking crowd.
 - It has been tested in Chrome on a computer and at phone size, not yet in Safari, in Firefox or on a real phone.
 
@@ -88,11 +112,14 @@ npm run calibrate  # compare the physics with the experiment again
 ```
 
 TypeScript, Vite, Canvas 2D and Web Workers, with no framework or simulation library. `src/crowd.ts` is the physics,
-`src/scene.ts` the yard, `src/announcement.ts` the words and links, and `src/main.ts` the page.
+`src/scene.ts` the yard, `src/night.ts` the live nights, `src/announcement.ts` and `src/orders.ts` the words and links,
+and `src/main.ts` and `src/live.ts` the page.
 
 ## How it was made
 
 Built for hack-mas in December 2026. **AI tools were used:** Claude Code (Anthropic) wrote the code, the tests and this
-text, under human direction. No AI runs inside the app.
+text, under human direction. The loudspeaker's voice is
+AI-generated too: 26 sentences recorded once with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), see
+`scripts/voice.py`. No AI runs inside the app.
 
 Fonts: Khand and Hind, under the SIL Open Font License.

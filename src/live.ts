@@ -6,7 +6,8 @@ import type { Order, Side, Word } from './night.ts';
 import { encodeOrders, orderText, troubleText } from './orders.ts';
 import { amount } from './report.ts';
 import { Runner } from './runner.ts';
-import { share, speak } from './share.ts';
+import { share } from './share.ts';
+import { hush, prepare, speak } from './voice.ts';
 
 /** Fixed, so that every score was earned at the same pace. */
 const SPEED = 2;
@@ -47,7 +48,7 @@ export class Live {
     });
     go.addEventListener('click', () => { if (this.phase === 'ready') this.start(); else this.open(this.number, this.rival); });
     next.addEventListener('click', () => this.open(this.number + 1));
-    voice.addEventListener('change', () => { if (!voice.checked) window.speechSynthesis?.cancel(); });
+    voice.addEventListener('change', () => { if (!voice.checked) hush(); });
     panel.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'liveShare') this.share(); });
   }
 
@@ -72,18 +73,19 @@ export class Live {
     this.dare(night, rival);
     this.active = true; this.phase = 'ready'; this.pending = null; this.said = 0;
     this.scene = new Night(night);
-    window.speechSynthesis?.cancel();
+    hush();
     caption.hidden = true;
     history.replaceState(null, '', `#live=${night}${rival ? `&beat=${encodeOrders(rival)}` : ''}`);
     $('nightName').textContent = `Night ${night}`;
     this.showBoard(); this.showReady();
+    if (voice.checked) prepare(buttons.map((b) => b.getAttribute('aria-label')!));
   }
 
   close(): void {
     this.active = false; this.phase = 'ready';
     this.runner.cancel(); this.rival = null;
     caption.hidden = true;
-    window.speechSynthesis?.cancel();
+    hush();
   }
 
   private showReady(): void {
@@ -117,7 +119,7 @@ export class Live {
     if (orders.length > this.said) {
       this.said = orders.length;
       caption.textContent = orderText(orders[this.said - 1]!); caption.hidden = false;
-      if (voice.checked) speak(caption.textContent);
+      if (voice.checked) void speak(caption.textContent);
     }
     this.showBoard();
   }

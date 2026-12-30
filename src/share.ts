@@ -12,9 +12,3 @@ export async function share(text: string, url: string, note: HTMLElement): Promi
     box.value = url; box.focus(); box.select();
   }
 }
-
-export function speak(text: string): void {
-  if (!window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}

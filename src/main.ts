@@ -12,7 +12,8 @@ import { Runner } from './runner.ts';
 import { ANNOUNCE_AT, DEFAULTS, Scene } from './scene.ts';
 import type { Order } from './night.ts';
 import type { GateId, Options, Plan, Result } from './scene.ts';
-import { share, speak } from './share.ts';
+import { share } from './share.ts';
+import { hush, speak } from './voice.ts';
 import calibration from './calibration.json';
 
 const CROWDS = 20;
@@ -126,7 +127,7 @@ function reset(next: { plan?: Plan; options?: Options } = {}): void {
   scene = new Scene(plan, options);
   phase = 'ready'; spoken = 0;
   baselineRunner.cancel(); crowdRunner.cancel();
-  window.speechSynthesis?.cancel();
+  hush();
   caption.hidden = true; proof.hidden = true; chart.innerHTML = ''; progress.textContent = ''; repeat.disabled = false;
   history.replaceState(null, '', toHash(plan, options) + (rival ? `&${beatPart(rival)}` : ''));
   showPlan(); showReady();
@@ -163,7 +164,7 @@ function announce(): void {
   if (!line || scene.crowd.time < ANNOUNCE_AT + line.at) return;
   spoken++;
   caption.textContent = line.text; caption.hidden = false;
-  if (voice.checked) speak(line.text);
+  if (voice.checked) void speak(line.text);
 }
 
 function showLive(): void {
@@ -254,7 +255,7 @@ function frame(now: number): void {
 
 form.addEventListener('submit', (e) => { e.preventDefault(); start(); });
 form.addEventListener('change', (e) => { if (e.target !== speed && e.target !== voice) reset({ plan: readPlan() }); });
-voice.addEventListener('change', () => { if (!voice.checked) window.speechSynthesis?.cancel(); });
+voice.addEventListener('change', () => { if (!voice.checked) hush(); });
 outcome.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).id === 'challenge') void challenge();
   if ((e.target as HTMLElement).id === 'tryLive') goLive(1);
