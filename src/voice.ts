@@ -1,5 +1,7 @@
 /** The loudspeaker's voice: recorded sentences, the same for everyone. See scripts/voice.py. */
 
+import { duck } from './sound.ts';
+
 /** One recording for each sentence of an announcement. */
 export const clipsFor = (text: string): string[] =>
   text.split(/(?<=\.)\s+/).filter(Boolean).map((s) => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, ''));
@@ -26,12 +28,14 @@ export function hush(): void {
   playing?.pause();
   playing = null;
   release();
+  duck(false);
   window.speechSynthesis?.cancel();
 }
 
 export async function speak(text: string): Promise<void> {
   hush();
   const mine = turn;
+  duck(true);
   try {
     for (const name of clipsFor(text)) {
       const a = playing = clip(name);
@@ -41,7 +45,9 @@ export async function speak(text: string): Promise<void> {
       await ended;
       if (mine !== turn) return;
     }
+    duck(false);
   } catch {
+    if (mine === turn) duck(false);
     // Without the recordings, for example offline, the browser's own voice is better than silence.
     if (mine === turn && window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   }

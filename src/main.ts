@@ -6,6 +6,7 @@ import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, beatPart, challengeHash, fromHash, readC
 import { DT } from './crowd.ts';
 import { View } from './draw.ts';
 import { amount, challengeVerdict, dotChart, median, minutes, people, verdict, worstSpot } from './report.ts';
+import { Duel, sidesOf } from './duel.ts';
 import { Live } from './live.ts';
 import { readLive } from './orders.ts';
 import { Runner } from './runner.ts';
@@ -13,6 +14,7 @@ import { ANNOUNCE_AT, DEFAULTS, Scene } from './scene.ts';
 import type { Order } from './night.ts';
 import type { GateId, Options, Plan, Result } from './scene.ts';
 import { share } from './share.ts';
+import { ambience, onSoundChange, setSound, soundOn, tension, unlock } from './sound.ts';
 import { hush, speak } from './voice.ts';
 import calibration from './calibration.json';
 
@@ -25,7 +27,7 @@ const OPENING_SPEED = 4;
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('announcement'), outcome = $('outcome'), caption = $('caption');
 const timing = $<HTMLSelectElement>('timing'), queue = $<HTMLSelectElement>('queue'), speed = $<HTMLSelectElement>('speed');
-const voice = $<HTMLInputElement>('voice'), follow = $<HTMLInputElement>('follow'), habit = $<HTMLInputElement>('habit');
+const follow = $<HTMLInputElement>('follow'), habit = $<HTMLInputElement>('habit');
 const proof = $('proof'), chart = $('chart'), progress = $('progress'), repeat = $<HTMLButtonElement>('repeat');
 const zones = [...document.querySelectorAll<HTMLSelectElement>('[data-zone]')];
 for (const z of zones) z.innerHTML = '<option value="">any gate</option><option value="main">the main gate</option><option value="south">the south gate</option><option value="east">the east gate</option>';
@@ -73,6 +75,20 @@ function goLive(night: number, beat: Order[] | null = null): void {
 
 function goPlan(): void { live.close(); showMode('plan'); reset(); }
 
+const duel = new Duel();
+/** Replays this crowd twice at once: the announcement to compare with, and the reader's own. */
+function openDuel(): void {
+  hush(); caption.hidden = true;
+  duel.open([rival ?? LEAVE_NOW, plan], [rival ? 'Your friend' : '“Everyone, leave now”', 'Your words'], options);
+  $('duelClose').focus({ preventScroll: true });
+}
+
+function closeDuel(): void {
+  duel.close(); caption.hidden = false;
+  view.resize();
+  ($('watch') ?? $('go')).focus({ preventScroll: true });
+}
+
 const dare = (): string => (rivalResult ? `A friend kept it to ${people(rivalResult.dangerPeak)}. Can you beat that?` : 'A friend dares you to do better.');
 
 /** The first thing a visitor sees: the obvious announcement going wrong. */
@@ -80,7 +96,7 @@ const root = document.documentElement, line = $('line'), toll = $('toll'), take 
 
 function playOpening(): void {
   const t = scene.crowd.time;
-  if (t >= ANNOUNCE_AT && !line.classList.contains('spoken')) { line.classList.add('spoken'); line.textContent = '“Everyone, leave now.”'; }
+  if (t >= ANNOUNCE_AT && !line.classList.contains('spoken')) { line.classList.add('spoken'); line.textContent = '“Everyone, leave now.”'; if (soundOn()) void speak('Everyone, leave now.'); }
   if (scene.crowd.dangerNow) toll.innerHTML = `<b>${people(scene.crowd.dangerNow)}</b> dangerously packed`;
   const near = Math.max(0, Math.min(1, (t - 20) / 18));
   view.look(near * near * (3 - 2 * near));
@@ -164,7 +180,7 @@ function announce(): void {
   if (!line || scene.crowd.time < ANNOUNCE_AT + line.at) return;
   spoken++;
   caption.textContent = line.text; caption.hidden = false;
-  if (voice.checked) void speak(line.text);
+  if (soundOn()) void speak(line.text);
 }
 
 function showLive(): void {
@@ -197,6 +213,7 @@ function showResult(): void {
     ${row('Most people dangerously packed at once', (r) => String(r.dangerPeak))}
     ${row('Dangerous crowding, added up over everyone', (r) => `${amount(minutes(r))} minutes`)}
     ${row('95% of the yard had left after', seconds)}</tbody></table>
+    ${alone ? '' : '<button type="button" id="watch">Watch both side by side</button>'}
     ${rival ? `<details><summary>Show what your friend announced</summary>${script(rival).map((l) => `<p>${l.at ? `${l.at} seconds later: ` : ''}“${l.text}”</p>`).join('')}</details>` : ''}
     ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><span id="shared" role="status"></span></div><p>That was a plan. Now try it <button type="button" id="tryLive">live, when things go wrong</button></p>'}`;
   $('go').textContent = 'Announce it again';
@@ -247,18 +264,25 @@ function frame(now: number): void {
     showLive();
     if (scene.finished) { phase = 'done'; showResult(); }
   }
-  if (live.active) { live.frame(elapsed, FRAME_BUDGET_MS, view); requestAnimationFrame(frame); return; }
-  const since = [2, 1, 0].map((order) => scene.crowd.time - ANNOUNCE_AT - order * plan.staggerSeconds);
-  view.draw(scene, { split: plan.staggerSeconds > 0 || plan.gates.some((g) => g !== null), since }, true, phase === 'done' || phase === 'jammed');
+  if (duel.active) duel.frame(elapsed, FRAME_BUDGET_MS);
+  else if (live.active) live.frame(elapsed, FRAME_BUDGET_MS, view);
+  else view.draw(scene, sidesOf(scene, plan), true, phase === 'done' || phase === 'jammed');
+  const heard = live.active ? live.playing : phase === 'running' || phase === 'opening' ? scene : null;
+  ambience(duel.active ? duel.level : heard && tension(heard));
   requestAnimationFrame(frame);
 }
 
 form.addEventListener('submit', (e) => { e.preventDefault(); start(); });
-form.addEventListener('change', (e) => { if (e.target !== speed && e.target !== voice) reset({ plan: readPlan() }); });
-voice.addEventListener('change', () => { if (!voice.checked) hush(); });
+form.addEventListener('change', (e) => { if (e.target !== speed) reset({ plan: readPlan() }); });
+const soundButton = $('sound');
+onSoundChange(() => { soundButton.textContent = soundOn() ? 'Sound is on' : 'Sound is off'; soundButton.setAttribute('aria-pressed', String(soundOn())); });
+soundButton.addEventListener('click', () => { setSound(!soundOn()); if (!soundOn()) hush(); });
+// Any other first click also switches the sound on, unless the visitor has turned it off.
+document.addEventListener('click', (e) => { if (e.target !== soundButton) unlock(); }, true);
 outcome.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).id === 'challenge') void challenge();
   if ((e.target as HTMLElement).id === 'tryLive') goLive(1);
+  if ((e.target as HTMLElement).id === 'watch') openDuel();
   if ((e.target as HTMLElement).id === 'suggest') { reset({ plan: ONE_SIDE_AT_A_TIME }); $('go').focus({ preventScroll: true }); }
 });
 for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) {
@@ -268,11 +292,14 @@ for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) 
 $('shuffle').addEventListener('click', () => reset({ options: { ...options, seed: 1 + Math.floor(Math.random() * 999000) } }));
 repeat.addEventListener('click', () => { void testCrowds(); });
 take.addEventListener('click', endOpening);
+$('duelClose').addEventListener('click', closeDuel);
+$('duelAgain').addEventListener('click', openDuel);
 $('modePlan').addEventListener('click', () => { if (live.active) goPlan(); });
 $('modeLive').addEventListener('click', () => { if (!live.active) goLive(1); });
 addEventListener('hashchange', () => {
   // A link without an announcement of its own, such as a challenge, starts from the beginning.
   if (!/(gates|live)=/.test(location.hash)) { location.reload(); return; }
+  if (duel.active) duel.close();
   const night = readLive(location.hash);
   if (night) { goLive(night.night, night.beat); return; }
   if (live.active) { live.close(); showMode('plan'); }

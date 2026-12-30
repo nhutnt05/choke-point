@@ -26,9 +26,9 @@ canvas { display: block; width: 100%; height: clamp(250px, 52vh, 620px); }
 .key .danger { background: var(--danger); width: .75rem; height: .75rem; }
 
 .intro { display: none; }
-.opening body { height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
-.opening main, .opening .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.opening .desk, .opening .proof, .opening .notes { display: none; }
+:is(.opening, .duelling) body { height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
+:is(.opening, .duelling) :is(main, .stage) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:is(.opening, .duelling) :is(.desk, .proof, .notes, nav) { display: none; }
 .opening canvas { flex: 1 1 0; height: 0; min-height: 0; }
 .opening .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 2rem; padding: .6rem clamp(1rem, 3vw, 2.5rem) .9rem; }
 #line { font: 600 clamp(2rem, 5vw, 4rem)/1.05 "Khand", sans-serif; width: fit-content; }
@@ -37,6 +37,17 @@ canvas { display: block; width: 100%; height: clamp(250px, 52vh, 620px); }
 .intro .actions { grid-column: 2; grid-row: 1 / 3; }
 .jammed #take { background: var(--tarp); color: #fff; font-size: 1.25rem; padding: .7rem 1.6rem; }
 .jammed #take:hover { background: var(--tarp-dark); }
+
+.duel { display: none; }
+.duelling :is(#yard, .stage > .caption) { display: none; }
+.duelling .duel { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: .4rem 1.2rem; padding: .3rem clamp(1rem, 3vw, 2.5rem) 2.4rem; }
+.duelbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1.5rem; }
+#duelLine { font: 600 clamp(1.45rem, 3vw, 2.4rem)/1.05 "Khand", sans-serif; }
+.half { min-width: 0; min-height: 0; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); background: #e9efee; border-radius: 8px; padding: .7rem 1rem; }
+.half canvas { height: 100%; min-height: 0; border-radius: 4px; }
+.half .count { font: 600 3.4rem/.9 "Khand", sans-serif; font-variant-numeric: tabular-nums; vertical-align: -.08em; }
+.half .count.hot { color: var(--danger); }
+.half .words { font: 600 1.25rem/1.25 "Khand", sans-serif; min-height: 2.5em; padding-top: .4rem; }
 
 .desk { background: var(--paper); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.5rem 3rem; padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 1.6rem; }
 .script select { appearance: none; max-width: 100%; border: 0; border-bottom: 3px solid var(--marigold); border-radius: 0; cursor: pointer; padding: 0 1.3em 0 0;
@@ -74,12 +85,13 @@ td { font-weight: 600; white-space: nowrap; }
 .livedesk { display: none; }
 .livemode .desk, .livemode .proof, .livemode #crowd { display: none; }
 .livemode:not(.opening) .livedesk { display: grid; }
-nav { margin-left: auto; display: flex; align-self: center; }
+#sound { margin-left: auto; align-self: center; min-height: 38px; padding: .1rem .9rem; border-color: transparent; }
+#sound:hover { border-color: var(--tarp); }
+nav { display: flex; align-self: center; }
 nav button { min-height: 38px; padding: .1rem 1rem; border-radius: 0; }
 nav button:first-child { border-radius: 6px 0 0 6px; border-right: 0; }
 nav button:last-child { border-radius: 0 6px 6px 0; }
 nav [aria-pressed=true] { background: var(--tarp); color: #fff; }
-.opening nav { display: none; }
 .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 .8rem; margin: .8rem 0 0; }
 .board fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .4rem; align-content: start; }
 .board legend { font: 600 1.25rem/1.3 "Khand", sans-serif; padding: 0; }
@@ -131,6 +143,15 @@ output { font-weight: 600; }
   .livemode .caption, .livemode .caption[hidden] { display: block; min-height: 1.9rem; }
   .livemode .caption[hidden] { visibility: hidden; }
   .livemode .key { display: none; }
+}
+@media (max-width: 700px) {
+  .duelling .duel { grid-template: auto repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); gap: .5rem; padding: 0 .7rem .5rem; }
+  .duelling :is(.key, header p) { display: none; }
+  .half { padding: .4rem .7rem; column-gap: .8rem; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr); align-items: baseline; }
+  .half canvas { grid-column: 1 / -1; }
+  .half p:not(.words) { text-align: right; font-size: .9rem; }
+  .half .count { font-size: 2.2rem; }
+  .half .words { grid-column: 1 / -1; font-size: 1rem; min-height: 1.3em; }
 }
 @media (max-width: 520px) {
   .livemode header p { display: none; }

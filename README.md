@@ -14,7 +14,7 @@ same crowd in the same rain.
 
 1. Open the link and watch the opening (about 12 seconds).
 2. Press **Now you make the announcement**. Choose who leaves when, and by which gate.
-3. Press **Announce it** and compare your result with "Everyone, leave now".
+3. Press **Announce it**, then **Watch both side by side**: the same crowd with "Everyone, leave now" and with your words.
 4. Press **Test 20 random crowds** to see whether you were just lucky.
 5. Press **Challenge a friend**. They get the same crowd and your result to beat.
 6. Think it is easy? Press **Live, hard**.
@@ -44,6 +44,8 @@ We measured how hard it is, with scripted orders:
 The figures are medians, with the range in brackets. No person has been tested yet.
 
 ## What the words change
+
+![The same crowd at the same moment: "Everyone, leave now" on the left, better words on the right](public/side-by-side.png)
 
 | Same crowd, same rain | "Everyone, leave now" | One side at a time, each with a named gate |
 |---|--:|--:|
@@ -94,6 +96,19 @@ to repeat this.
 - **A challenge link cannot fake its result.** It carries the announcement, or the orders of a live night, not the
   number. Your friend's browser runs it again. That works because the engine only uses arithmetic that every browser rounds the same way.
 
+## What is real and what is made up
+
+| | Where it comes from |
+|---|---|
+| How fast people pass through a gap | **Real:** measured with 60 people by Seyfried and others, used to check the simulation |
+| How people walk, keep their distance and push | **Published model:** Helbing, Farkas and Vicsek |
+| Walking speed, 1.34 m/s on average | **Published average** (Weidmann), raised by a quarter because people hurry in rain |
+| "Dangerously packed" at 6 people per square metre | **Our choice** of threshold |
+| How many people follow an announcement | **Assumed.** You can change it on the page |
+| The yard, its 1,330 people, the rain and the trouble on live nights | **Made up** |
+
+No video, sensor or record of a real event is used. Every result is a simulation.
+
 ## Limits
 
 - It compares plans. **It is not a safety certificate and does not predict injuries.**
@@ -118,8 +133,8 @@ and `src/main.ts` and `src/live.ts` the page.
 ## How it was made
 
 Built for hack-mas in December 2026. **AI tools were used:** Claude Code (Anthropic) wrote the code, the tests and this
-text, under human direction. The loudspeaker's voice is
-AI-generated too: 26 sentences recorded once with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), see
-`scripts/voice.py`. No AI runs inside the app.
+text, under human direction. The loudspeaker's voice
+is AI-generated too: 26 sentences recorded once with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), see
+`scripts/voice.py`. The murmur of the crowd is 90 of its sentences mixed together, see `scripts/murmur.py`. No AI runs inside the app.
 
 Fonts: Khand and Hind, under the SIL Open Font License.

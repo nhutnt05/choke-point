@@ -7,6 +7,7 @@ import { encodeOrders, orderText, troubleText } from './orders.ts';
 import { amount } from './report.ts';
 import { Runner } from './runner.ts';
 import { share } from './share.ts';
+import { soundOn } from './sound.ts';
 import { hush, prepare, speak } from './voice.ts';
 
 /** Fixed, so that every score was earned at the same pace. */
@@ -14,7 +15,7 @@ const SPEED = 2;
 const BEST_KEY = 'choke-point-best';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const board = $('board'), panel = $('panel'), caption = $('caption'), voice = $<HTMLInputElement>('liveVoice');
+const board = $('board'), panel = $('panel'), caption = $('caption');
 const go = $<HTMLButtonElement>('liveGo'), next = $<HTMLButtonElement>('liveNext');
 
 const COLUMNS: readonly [Side, string][] = [['lane', 'Lane'], ['west', 'West'], ['middle', 'Middle'], ['east', 'East']];
@@ -48,7 +49,6 @@ export class Live {
     });
     go.addEventListener('click', () => { if (this.phase === 'ready') this.start(); else this.open(this.number, this.rival); });
     next.addEventListener('click', () => this.open(this.number + 1));
-    voice.addEventListener('change', () => { if (!voice.checked) hush(); });
     panel.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'liveShare') this.share(); });
   }
 
@@ -65,6 +65,9 @@ export class Live {
     }).catch(() => { this.rival = null; });
   }
 
+  /** The night to listen to, while it is being played. */
+  get playing(): Night | null { return this.phase === 'running' ? this.scene : null; }
+
   dareText(): string {
     return this.rivalScore === null ? 'A friend dares you to do better.' : `A friend scored ${this.rivalScore} out of 100 on this night. Can you beat that?`;
   }
@@ -78,7 +81,7 @@ export class Live {
     history.replaceState(null, '', `#live=${night}${rival ? `&beat=${encodeOrders(rival)}` : ''}`);
     $('nightName').textContent = `Night ${night}`;
     this.showBoard(); this.showReady();
-    if (voice.checked) prepare(buttons.map((b) => b.getAttribute('aria-label')!));
+    prepare(buttons.map((b) => b.getAttribute('aria-label')!));
   }
 
   close(): void {
@@ -119,7 +122,7 @@ export class Live {
     if (orders.length > this.said) {
       this.said = orders.length;
       caption.textContent = orderText(orders[this.said - 1]!); caption.hidden = false;
-      if (voice.checked) void speak(caption.textContent);
+      if (soundOn()) void speak(caption.textContent);
     }
     this.showBoard();
   }

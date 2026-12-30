@@ -18,6 +18,7 @@
   <header>
     <h1>Choke Point</h1>
     <p>Rehearse the announcement before you make it.</p>
+    <button type="button" id="sound" aria-pressed="false">Sound is off</button>
     <nav aria-label="Mode"><button type="button" id="modePlan" aria-pressed="true">Plan it</button><button type="button" id="modeLive" aria-pressed="false">Live, hard</button></nav>
   </header>
 
@@ -29,6 +30,14 @@
         <p class="actions"><button id="take" type="button">Skip</button></p>
       </div>
       <canvas id="yard" role="img" aria-label="Animated view of the crowd. The numbers beside the announcement describe what is happening."></canvas>
+      <div id="duel" class="duel">
+        <div class="duelbar">
+          <p id="duelLine" role="status"></p>
+          <p class="actions"><button id="duelAgain" type="button">Watch again</button><button id="duelClose" type="button">Back</button></p>
+        </div>
+        <section class="half"><h2></h2><p><b class="count">0</b> packed at once</p><canvas role="img" aria-label="The crowd after the announcement on the left"></canvas><p class="words"></p></section>
+        <section class="half"><h2></h2><p><b class="count">0</b> packed at once</p><canvas role="img" aria-label="The crowd after your announcement"></canvas><p class="words"></p></section>
+      </div>
       <p id="caption" class="caption" hidden></p>
       <ul class="key">
         <li><i class="free"></i>Room to move</li>
@@ -58,7 +67,6 @@
           <label class="speed">Speed <select id="speed">
             <option value="1">real time</option><option value="3">3×</option><option value="6" selected>6×</option><option value="12">12×</option>
           </select></label>
-          <label class="check"><input id="voice" type="checkbox" checked> Read it aloud</label>
         </p>
       </form>
 
@@ -71,7 +79,6 @@
           <h2 id="nightName">Night 1</h2>
           <button id="liveGo" type="button">Start the night</button>
           <button id="liveNext" type="button" hidden>Go to night 2</button>
-          <label class="check"><input id="liveVoice" type="checkbox" checked> Read it aloud</label>
         </div>
         <div id="board" class="board"></div>
       </div>
