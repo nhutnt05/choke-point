@@ -186,6 +186,18 @@ export class Crowd {
     });
   }
 
+  /** Puts up a wall during the run. Routes do not change: people do not know about it until they get there. */
+  addWall(wall: Segment): void {
+    this.nearWalls.forEach((near, c) => {
+      const cx = X0 + ((c % GW) + 0.5) * CELL, cy = Y0 + (Math.floor(c / GW) + 0.5) * CELL;
+      if (fromWall(cx, cy, wall, this.tmp) < CELL * 2) near.push(wall);
+    });
+  }
+
+  removeWall(wall: Segment): void {
+    for (const near of this.nearWalls) { const at = near.indexOf(wall); if (at >= 0) near.splice(at, 1); }
+  }
+
   private cell(i: number): number {
     const a = Math.floor((this.x[i]! - X0) / CELL), b = Math.floor((this.y[i]! - Y0) / CELL);
     return Math.max(0, Math.min(GH - 1, b)) * GW + Math.max(0, Math.min(GW - 1, a));

@@ -1,11 +1,14 @@
 /** Runs whole simulations off the main thread. */
+import { Night } from './night.ts';
 import { Scene } from './scene.ts';
-import type { Options, Plan, Result } from './scene.ts';
+import type { Job } from './runner.ts';
+import type { Result } from './scene.ts';
 
-export interface Request { id: number; plan: Plan; options: Options }
+export interface Request { id: number; job: Job }
 export interface Reply { id: number; result: Result }
 
 self.onmessage = (e: MessageEvent<Request>): void => {
-  const { id, plan, options } = e.data;
-  self.postMessage({ id, result: new Scene(plan, options).run() } satisfies Reply);
+  const { id, job } = e.data;
+  const scene = 'night' in job ? new Night(job.night, job.orders) : new Scene(job.plan, job.options);
+  self.postMessage({ id, result: scene.run() } satisfies Reply);
 };

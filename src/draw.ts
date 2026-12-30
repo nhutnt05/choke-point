@@ -1,7 +1,7 @@
 /** Draws the yard from above. */
 import { DANGER_DENSITY } from './crowd.ts';
-import { ANNOUNCE_AT, FENCES, MAP } from './scene.ts';
-import type { Plan, Scene } from './scene.ts';
+import { FENCES, MAP } from './scene.ts';
+import type { GateId, Scene } from './scene.ts';
 
 export const COLOURS = {
   ground: '#d3dcdc', yard: '#e3e9e7', lane: '#dbe3e2', ink: '#12363b', person: '#2b5a62',
@@ -13,6 +13,14 @@ const FONT = '"Khand", sans-serif';
 /** The view reaches a little above the yard, to leave room for the names of its sides. */
 const TOP = MAP.y0 + MAP.h + 1.8;
 const HEIGHT = TOP - MAP.y0;
+
+/** How the three sides of the yard are shown. */
+export interface Sides {
+  /** Whether the sides have names and lines between them. */
+  split: boolean;
+  /** Seconds since west, middle and east were last spoken to; below 0 if not yet. */
+  since: readonly number[];
+}
 
 export class View {
   private readonly canvas: HTMLCanvasElement;
@@ -102,21 +110,21 @@ export class View {
     c.fillText('Pavilion', this.px(22), this.py(21));
   }
 
-  draw(scene: Scene, plan: Plan, raining: boolean, done: boolean): void {
+  draw(scene: Scene, sides: Sides, raining: boolean, done: boolean, shut: GateId | null = null): void {
     const { ctx } = this;
     ctx.drawImage(this.ground, 0, 0);
-    this.drawZones(scene.crowd.time, plan);
+    this.drawZones(sides);
     this.drawHeat(scene, done);
     this.drawPeople(scene);
+    if (shut) this.drawStall(shut);
     if (raining && !this.calm.matches) this.drawRain();
   }
 
   /** Names the sides, and lights each one up for a moment as it is spoken to. */
-  private drawZones(time: number, plan: Plan): void {
+  private drawZones({ split, since: spoken }: Sides): void {
     const { ctx, scale: s } = this;
-    const split = plan.staggerSeconds > 0 || plan.gates.some((g) => g !== null);
     for (let z = 0; z < 3; z++) {
-      const x0 = (44 / 3) * z, since = time - ANNOUNCE_AT - (2 - z) * plan.staggerSeconds;
+      const x0 = (44 / 3) * z, since = spoken[z]!;
       if (since >= 0 && since < 6) {
         ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - since / 6)})`;
         this.rect(ctx, x0, 0, x0 + 44 / 3, 26);
@@ -131,6 +139,16 @@ export class View {
         ctx.setLineDash([]);
       }
     }
+  }
+
+  /** A fallen stall across a gate. It has no label: noticing it is part of the job. */
+  private drawStall(gate: GateId): void {
+    const { ctx, scale: s } = this;
+    const [x0, y0, x1, y1] = gate === 'south' ? [24.4, -1.1, 27.2, 0.3] : gate === 'east' ? [43.7, 11.3, 45.1, 14.7] : [-1.1, 11.3, 0.3, 14.7];
+    ctx.fillStyle = COLOURS.tarpDark; this.rect(ctx, x0, y0, x1, y1);
+    ctx.strokeStyle = COLOURS.marigold; ctx.lineWidth = Math.max(2, 0.25 * s);
+    ctx.strokeRect(this.px(x0), this.py(y1), (x1 - x0) * s, (y1 - y0) * s);
+    ctx.beginPath(); ctx.moveTo(this.px(x0), this.py(y0)); ctx.lineTo(this.px(x1), this.py(y1)); ctx.moveTo(this.px(x0), this.py(y1)); ctx.lineTo(this.px(x1), this.py(y0)); ctx.stroke();
   }
 
   private drawHeat(scene: Scene, done: boolean): void {

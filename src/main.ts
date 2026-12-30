@@ -6,9 +6,13 @@ import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, beatPart, challengeHash, fromHash, readC
 import { DT } from './crowd.ts';
 import { View } from './draw.ts';
 import { amount, challengeVerdict, dotChart, median, minutes, people, verdict, worstSpot } from './report.ts';
+import { Live } from './live.ts';
+import { readLive } from './orders.ts';
 import { Runner } from './runner.ts';
 import { ANNOUNCE_AT, DEFAULTS, Scene } from './scene.ts';
+import type { Order } from './night.ts';
 import type { GateId, Options, Plan, Result } from './scene.ts';
+import { share, speak } from './share.ts';
 import calibration from './calibration.json';
 
 const CROWDS = 20;
@@ -47,6 +51,27 @@ function setRival(next: Plan | null): void {
   }).catch(() => { setRival(null); if (phase === 'done') showResult(); });
 }
 
+const live = new Live();
+live.onRival = () => { if (phase === 'jammed') showJam(); };
+/** Set while the opening plays for somebody who was challenged to a live night. */
+let liveDare = readLive(location.hash);
+
+/** Switches between planning one announcement and running a night live. */
+function showMode(mode: 'plan' | 'live'): void {
+  root.classList.toggle('livemode', mode === 'live');
+  $('modePlan').setAttribute('aria-pressed', String(mode === 'plan')); $('modeLive').setAttribute('aria-pressed', String(mode === 'live'));
+}
+
+function goLive(night: number, beat: Order[] | null = null): void {
+  baselineRunner.cancel(); crowdRunner.cancel();
+  phase = 'ready';
+  showMode('live'); live.open(night, beat);
+  scrollTo({ top: 0, behavior: 'auto' });
+  $('liveGo').focus({ preventScroll: true });
+}
+
+function goPlan(): void { live.close(); showMode('plan'); reset(); }
+
 const dare = (): string => (rivalResult ? `A friend kept it to ${people(rivalResult.dangerPeak)}. Can you beat that?` : 'A friend dares you to do better.');
 
 /** The first thing a visitor sees: the obvious announcement going wrong. */
@@ -66,14 +91,15 @@ function showJam(): void {
   root.classList.add('jammed'); line.classList.remove('spoken');
   const { dangerPeak } = scene.crowd;
   line.textContent = dangerPeak ? `${people(dangerPeak)} dangerously packed.` : 'Nobody was dangerously packed.';
-  toll.textContent = rival ? dare() : dangerPeak ? '“Everyone, leave now” sounded like the safe thing to say.' : 'Not every crowd jams. Try your own words.';
-  take.textContent = 'Now you make the announcement';
+  toll.textContent = liveDare?.beat ? live.dareText() : rival ? dare() : dangerPeak ? '“Everyone, leave now” sounded like the safe thing to say.' : 'Not every crowd jams. Try your own words.';
+  take.textContent = liveDare?.beat ? 'Take the loudspeaker' : 'Now you make the announcement';
 }
 
 function endOpening(): void {
   if (phase === 'jammed') seen = scene.crowd.dangerPeak;
   root.classList.remove('opening', 'jammed');
   view.look(0);
+  if (liveDare?.beat) { const { night, beat } = liveDare; liveDare = null; goLive(night, beat); return; }
   reset();
   timing.focus({ preventScroll: true });
 }
@@ -137,10 +163,7 @@ function announce(): void {
   if (!line || scene.crowd.time < ANNOUNCE_AT + line.at) return;
   spoken++;
   caption.textContent = line.text; caption.hidden = false;
-  if (voice.checked && window.speechSynthesis) {
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(line.text));
-  }
+  if (voice.checked) speak(line.text);
 }
 
 function showLive(): void {
@@ -174,26 +197,16 @@ function showResult(): void {
     ${row('Dangerous crowding, added up over everyone', (r) => `${amount(minutes(r))} minutes`)}
     ${row('95% of the yard had left after', seconds)}</tbody></table>
     ${rival ? `<details><summary>Show what your friend announced</summary>${script(rival).map((l) => `<p>${l.at ? `${l.at} seconds later: ` : ''}“${l.text}”</p>`).join('')}</details>` : ''}
-    ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><span id="shared" role="status"></span></div>'}`;
+    ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><span id="shared" role="status"></span></div><p>That was a plan. Now try it <button type="button" id="tryLive">live, when things go wrong</button></p>'}`;
   $('go').textContent = 'Announce it again';
   proof.hidden = first;
 }
 
 /** Shares a link that asks someone else to beat this announcement with the same crowd. */
 async function challenge(): Promise<void> {
-  const url = location.href.split('#')[0] + challengeHash(plan, options), note = $('shared');
+  const url = location.href.split('#')[0] + challengeHash(plan, options);
   const text = `Rain hits a packed festival. My announcement kept it to ${people(scene.crowd.dangerPeak)} dangerously packed at once. Can you beat me?`;
-  if (matchMedia('(pointer: coarse)').matches && navigator.share) {
-    try { await navigator.share({ text, url }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
-  }
-  try {
-    await navigator.clipboard.writeText(`${text} ${url}`);
-    note.textContent = 'Copied. Paste it to a friend.';
-  } catch {
-    note.innerHTML = '<label>Copy this link: <input readonly></label>';
-    const box = note.querySelector('input')!;
-    box.value = url; box.focus(); box.select();
-  }
+  await share(text, url, $('shared'));
 }
 
 async function testCrowds(): Promise<void> {
@@ -233,7 +246,9 @@ function frame(now: number): void {
     showLive();
     if (scene.finished) { phase = 'done'; showResult(); }
   }
-  view.draw(scene, plan, true, phase === 'done' || phase === 'jammed');
+  if (live.active) { live.frame(elapsed, FRAME_BUDGET_MS, view); requestAnimationFrame(frame); return; }
+  const since = [2, 1, 0].map((order) => scene.crowd.time - ANNOUNCE_AT - order * plan.staggerSeconds);
+  view.draw(scene, { split: plan.staggerSeconds > 0 || plan.gates.some((g) => g !== null), since }, true, phase === 'done' || phase === 'jammed');
   requestAnimationFrame(frame);
 }
 
@@ -242,6 +257,7 @@ form.addEventListener('change', (e) => { if (e.target !== speed && e.target !== 
 voice.addEventListener('change', () => { if (!voice.checked) window.speechSynthesis?.cancel(); });
 outcome.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).id === 'challenge') void challenge();
+  if ((e.target as HTMLElement).id === 'tryLive') goLive(1);
   if ((e.target as HTMLElement).id === 'suggest') { reset({ plan: ONE_SIDE_AT_A_TIME }); $('go').focus({ preventScroll: true }); }
 });
 for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) {
@@ -251,9 +267,14 @@ for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) 
 $('shuffle').addEventListener('click', () => reset({ options: { ...options, seed: 1 + Math.floor(Math.random() * 999000) } }));
 repeat.addEventListener('click', () => { void testCrowds(); });
 take.addEventListener('click', endOpening);
+$('modePlan').addEventListener('click', () => { if (live.active) goPlan(); });
+$('modeLive').addEventListener('click', () => { if (!live.active) goLive(1); });
 addEventListener('hashchange', () => {
   // A link without an announcement of its own, such as a challenge, starts from the beginning.
-  if (!/gates=/.test(location.hash)) { location.reload(); return; }
+  if (!/(gates|live)=/.test(location.hash)) { location.reload(); return; }
+  const night = readLive(location.hash);
+  if (night) { goLive(night.night, night.beat); return; }
+  if (live.active) { live.close(); showMode('plan'); }
   const beat = readChallenge(location.hash);
   reset(fromHash(location.hash, plan, options));
   if (beat) { setRival(beat); reset(); }
@@ -263,5 +284,10 @@ void document.fonts.ready.then(() => view.resize());
 
 $('calibration').innerHTML = calibration.map((c) => `<tr><th scope="row">${c.width.toFixed(1)} m</th><td>${c.measured.toFixed(2)}</td><td>${c.simulated.toFixed(2)}</td></tr>`).join('');
 setRival(readChallenge(location.hash));
-if (root.classList.contains('opening')) phase = 'opening'; else reset();
+if (root.classList.contains('opening')) {
+  phase = 'opening';
+  if (liveDare?.beat) live.dare(liveDare.night, liveDare.beat);
+  // A night's link without a score to beat needs no explaining: the opening leads to the plan as usual.
+} else if (liveDare) goLive(liveDare.night, liveDare.beat);
+else reset();
 requestAnimationFrame(frame);

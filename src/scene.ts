@@ -39,10 +39,10 @@ const PAVILION: readonly Segment[] = [
 ];
 export const WALLS: readonly Segment[] = [...FENCES, ...PAVILION];
 const TARGETS: readonly Point[] = [[-28, 13], [47.5, 13], [25.8, -4], [10, 13]];
-const GATES: readonly GateId[] = ['main', 'east', 'south'];
+export const GATES: readonly GateId[] = ['main', 'east', 'south'];
 /** Area the danger map covers, in metres, one cell per square metre. */
 export const MAP = { x0: -26, y0: -3, w: 74, h: 30 };
-const INSIDE = 3;
+export const INSIDE = 3;
 const SHELTER_X = 6;
 
 let routes: Route[] | undefined;
@@ -66,8 +66,8 @@ export class Scene {
   /** Person-seconds of dangerous crowding in each square metre. */
   readonly heat = new Float32Array(MAP.w * MAP.h);
   private samples = 0;
-  private readonly nextGoal: Uint8Array;
-  private readonly moveAt: Float64Array;
+  protected readonly nextGoal: Uint8Array;
+  protected readonly moveAt: Float64Array;
 
   constructor(plan: Plan, options: Options) {
     this.options = options;

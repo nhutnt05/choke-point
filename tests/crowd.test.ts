@@ -8,7 +8,7 @@ const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
 
 describe('arithmetic that is the same in every browser', () => {
   it('uses no function whose rounding is left to the browser', () => {
-    for (const file of ['crowd', 'scene', 'bottleneck']) {
+    for (const file of ['crowd', 'scene', 'night', 'bottleneck']) {
       const code = readFileSync(new URL(`../src/${file}.ts`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
       expect(code.match(/Math\.(exp|log|cos|sin|tan|atan2?|pow|hypot)\b|\*\*/g), file).toBeNull();
     }

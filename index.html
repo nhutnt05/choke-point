@@ -12,12 +12,13 @@
   <meta name="theme-color" content="#d3dcdc">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2a900'/%3E%3Cpath d='M5 5l9 11-9 11M27 5l-9 11 9 11' fill='none' stroke='%2312363b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <!-- Decided before the first paint, so the controls never flash up behind the opening. -->
-  <script>if (!/gates=/.test(location.hash) && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening')</script>
+  <script>if (!/(gates|live)=/.test(location.hash) && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening')</script>
 </head>
 <body>
   <header>
     <h1>Choke Point</h1>
     <p>Rehearse the announcement before you make it.</p>
+    <nav aria-label="Mode"><button type="button" id="modePlan" aria-pressed="true">Plan it</button><button type="button" id="modeLive" aria-pressed="false">Live, hard</button></nav>
   </header>
 
   <main>
@@ -62,6 +63,19 @@
       </form>
 
       <section id="outcome" class="outcome" aria-live="polite"></section>
+    </div>
+
+    <div class="desk livedesk">
+      <div>
+        <div class="actions">
+          <h2 id="nightName">Night 1</h2>
+          <button id="liveGo" type="button">Start the night</button>
+          <button id="liveNext" type="button" hidden>Go to night 2</button>
+          <label class="check"><input id="liveVoice" type="checkbox" checked> Read it aloud</label>
+        </div>
+        <div id="board" class="board"></div>
+      </div>
+      <section id="panel" class="outcome"></section>
     </div>
 
     <section class="proof" id="proof" hidden>

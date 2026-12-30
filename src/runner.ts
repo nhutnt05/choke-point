@@ -1,8 +1,9 @@
 /** A small pool of simulation workers. Starting a new batch cancels the previous one. */
 import type { Options, Plan, Result } from './scene.ts';
+import type { Order } from './night.ts';
 import type { Reply, Request } from './worker.ts';
 
-export interface Job { plan: Plan; options: Options }
+export type Job = { plan: Plan; options: Options } | { night: number; orders: readonly Order[] };
 
 export class Runner {
   private workers: Worker[] = [];
@@ -20,7 +21,7 @@ export class Runner {
     return new Promise((resolve, reject) => {
       const feed = (w: Worker): void => {
         if (next >= jobs.length) return;
-        w.postMessage({ id: next, ...jobs[next]! } satisfies Request);
+        w.postMessage({ id: next, job: jobs[next]! } satisfies Request);
         next++;
       };
       this.workers = Array.from({ length: size }, () => {
