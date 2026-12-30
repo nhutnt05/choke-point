@@ -5,8 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Choke Point: rehearse the announcement before you make it</title>
   <meta name="description" content="Rain hits a packed festival yard. Choose the announcement, then watch 1,330 people react.">
+  <meta property="og:title" content="Choke Point: rehearse the announcement before you make it">
+  <meta property="og:description" content="Rain hits a packed festival. “Everyone, leave now” packs 157 people into one gate. What would you say?">
+  <meta property="og:image" content="https://nhutnt05.github.io/choke-point/jam.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#d3dcdc">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f2a900'/%3E%3Cpath d='M5 5l9 11-9 11M27 5l-9 11 9 11' fill='none' stroke='%2312363b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <!-- Decided before the first paint, so the controls never flash up behind the opening. -->
+  <script>if (!/gates=/.test(location.hash) && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening')</script>
 </head>
 <body>
   <header>
@@ -16,6 +22,11 @@
 
   <main>
     <section class="stage" aria-label="The festival yard, seen from above">
+      <div class="intro">
+        <p id="line" role="status">Heavy rain hits a packed festival.</p>
+        <p id="toll">&nbsp;</p>
+        <p class="actions"><button id="take" type="button">Skip</button></p>
+      </div>
       <canvas id="yard" role="img" aria-label="Animated view of the crowd. The numbers beside the announcement describe what is happening."></canvas>
       <p id="caption" class="caption" hidden></p>
       <ul class="key">

@@ -2,10 +2,10 @@ import '@fontsource/khand/latin-600.css';
 import '@fontsource/hind/latin-400.css';
 import '@fontsource/hind/latin-600.css';
 import './style.css';
-import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, fromHash, samePlan, script, toHash } from './announcement.ts';
+import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, beatPart, challengeHash, fromHash, readChallenge, samePlan, script, toHash } from './announcement.ts';
 import { DT } from './crowd.ts';
 import { View } from './draw.ts';
-import { amount, dotChart, median, minutes, verdict, worstSpot } from './report.ts';
+import { amount, challengeVerdict, dotChart, median, minutes, people, verdict, worstSpot } from './report.ts';
 import { Runner } from './runner.ts';
 import { ANNOUNCE_AT, DEFAULTS, Scene } from './scene.ts';
 import type { GateId, Options, Plan, Result } from './scene.ts';
@@ -14,6 +14,8 @@ import calibration from './calibration.json';
 const CROWDS = 20;
 /** Longest the page may spend simulating in one frame. Slow devices run slower, not jerkily. */
 const FRAME_BUDGET_MS = 14;
+/** The opening shows 45 seconds of crowd in about 11. */
+const OPENING_SPEED = 4;
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('announcement'), outcome = $('outcome'), caption = $('caption');
@@ -25,11 +27,56 @@ for (const z of zones) z.innerHTML = '<option value="">any gate</option><option 
 
 let { plan, options } = fromHash(location.hash, LEAVE_NOW, DEFAULTS);
 let scene = new Scene(plan, options);
-let phase: 'ready' | 'running' | 'done' = 'ready';
+let phase: 'opening' | 'jammed' | 'ready' | 'running' | 'done' = 'ready';
 let spoken = 0;
 let baseline: Result | null = null;
 const view = new View($<HTMLCanvasElement>('yard'));
-const baselineRunner = new Runner(), crowdRunner = new Runner();
+const baselineRunner = new Runner(), crowdRunner = new Runner(), rivalRunner = new Runner();
+/** The announcement a friend dares the reader to beat, and its result once this browser has worked it out. */
+let rival: Plan | null = null, rivalResult: Result | null = null;
+/** People packed at once in the opening, if the visitor watched it to the end. */
+let seen = 0;
+
+function setRival(next: Plan | null): void {
+  rival = next; rivalResult = null;
+  rivalRunner.cancel();
+  if (!next) return;
+  rivalRunner.run([{ plan: next, options }], (_, r) => {
+    rivalResult = r;
+    if (phase === 'jammed') showJam(); else if (phase === 'ready') showReady(); else if (phase === 'done') showResult();
+  }).catch(() => { setRival(null); if (phase === 'done') showResult(); });
+}
+
+const dare = (): string => (rivalResult ? `A friend kept it to ${people(rivalResult.dangerPeak)}. Can you beat that?` : 'A friend dares you to do better.');
+
+/** The first thing a visitor sees: the obvious announcement going wrong. */
+const root = document.documentElement, line = $('line'), toll = $('toll'), take = $<HTMLButtonElement>('take');
+
+function playOpening(): void {
+  const t = scene.crowd.time;
+  if (t >= ANNOUNCE_AT && !line.classList.contains('spoken')) { line.classList.add('spoken'); line.textContent = '“Everyone, leave now.”'; }
+  if (scene.crowd.dangerNow) toll.innerHTML = `<b>${people(scene.crowd.dangerNow)}</b> dangerously packed`;
+  const near = Math.max(0, Math.min(1, (t - 20) / 18));
+  view.look(near * near * (3 - 2 * near));
+  const { dangerNow, dangerPeak } = scene.crowd;
+  if ((t > 40 && dangerNow < 0.75 * dangerPeak) || t > 60 || scene.finished) { phase = 'jammed'; showJam(); take.focus({ preventScroll: true }); }
+}
+
+function showJam(): void {
+  root.classList.add('jammed'); line.classList.remove('spoken');
+  const { dangerPeak } = scene.crowd;
+  line.textContent = dangerPeak ? `${people(dangerPeak)} dangerously packed.` : 'Nobody was dangerously packed.';
+  toll.textContent = rival ? dare() : dangerPeak ? '“Everyone, leave now” sounded like the safe thing to say.' : 'Not every crowd jams. Try your own words.';
+  take.textContent = 'Now you make the announcement';
+}
+
+function endOpening(): void {
+  if (phase === 'jammed') seen = scene.crowd.dangerPeak;
+  root.classList.remove('opening', 'jammed');
+  view.look(0);
+  reset();
+  timing.focus({ preventScroll: true });
+}
 
 function showPlan(): void {
   timing.value = String(plan.staggerSeconds);
@@ -47,21 +94,24 @@ function readPlan(): Plan {
 
 /** Puts the crowd back where it was when the rain started. */
 function reset(next: { plan?: Plan; options?: Options } = {}): void {
-  if (next.options) baseline = null;
+  // A challenge is about one crowd, so it ends when the crowd changes.
+  if (next.options) { baseline = null; seen = 0; setRival(null); }
   plan = next.plan ?? plan; options = next.options ?? options;
   scene = new Scene(plan, options);
   phase = 'ready'; spoken = 0;
   baselineRunner.cancel(); crowdRunner.cancel();
   window.speechSynthesis?.cancel();
   caption.hidden = true; proof.hidden = true; chart.innerHTML = ''; progress.textContent = ''; repeat.disabled = false;
-  history.replaceState(null, '', toHash(plan, options));
+  history.replaceState(null, '', toHash(plan, options) + (rival ? `&${beatPart(rival)}` : ''));
   showPlan(); showReady();
 }
 
 function showReady(): void {
   $('go').textContent = 'Announce it';
   outcome.innerHTML = `<p class="big">Heavy rain has just started.</p>
-    <p>${options.yardPeople.toLocaleString('en')} people are in the yard. Another ${options.queuePeople} are in the lane, pushing in to find shelter. What do you tell them?</p>`;
+    <p>${options.yardPeople.toLocaleString('en')} people are in the yard. Another ${options.queuePeople} are in the lane, pushing in to find shelter. What do you tell them?</p>
+    ${seen && !rival && samePlan(plan, LEAVE_NOW) ? `<p>“Everyone, leave now” packed ${people(seen)} together. Change the words, then announce it.</p>` : ''}
+    ${rival ? `<p><b>${dare()}</b></p>` : ''}`;
 }
 
 function start(): void {
@@ -107,24 +157,43 @@ function headline(r: Result, other: Result | null): string {
   const spot = worstSpot(scene);
   const change = !other || other.dangerPeak === r.dangerPeak ? '' : `, ${r.dangerPeak < other.dangerPeak ? 'down' : 'up'} from ${other.dangerPeak}`;
   if (!spot) return `Nobody was dangerously packed${change}.`;
-  const people = r.dangerPeak === 1 ? '1 person was' : `${r.dangerPeak} people were`;
-  return `${people} dangerously packed at once${change}. The worst spot was ${spot}.`;
+  return `${people(r.dangerPeak)} ${r.dangerPeak === 1 ? 'was' : 'were'} dangerously packed at once${change}. The worst spot was ${spot}.`;
 }
 
 function showResult(): void {
   const mine = scene.result(), first = samePlan(plan, LEAVE_NOW);
   if (first) baseline = mine;
-  const other = first ? null : baseline;
+  // In a challenge the friend's result takes the place of "Everyone, leave now".
+  const other = rival ? rivalResult : first ? null : baseline, alone = first && !rival;
   const row = (name: string, f: (r: Result) => string): string =>
-    `<tr><th scope="row">${name}</th><td>${f(mine)}</td>${first ? '' : `<td>${other ? f(other) : 'working…'}</td>`}</tr>`;
-  outcome.innerHTML = `<p class="big">${headline(mine, other)}</p>
-    ${first ? '<p>Can you do better? Change the announcement, or <button type="button" id="suggest">Try “one side at a time”</button></p>' : ''}
-    <table><thead><tr><th scope="col">Same crowd, same rain</th><th scope="col">${first ? 'Result' : 'Yours'}</th>${first ? '' : '<th scope="col">“Everyone, leave now”</th>'}</tr></thead><tbody>
+    `<tr><th scope="row">${name}</th><td>${f(mine)}</td>${alone ? '' : `<td>${other ? f(other) : 'working…'}</td>`}</tr>`;
+  outcome.innerHTML = `<p class="big">${rival && rivalResult ? challengeVerdict(mine, rivalResult) : headline(mine, rival ? null : other)}</p>
+    ${alone ? '<p>Can you do better? Change the announcement, or <button type="button" id="suggest">Try “one side at a time”</button></p>' : ''}
+    <table><thead><tr><th scope="col">Same crowd, same rain</th><th scope="col">${alone ? 'Result' : 'Yours'}</th>${alone ? '' : `<th scope="col">${rival ? 'Your friend’s' : '“Everyone, leave now”'}</th>`}</tr></thead><tbody>
     ${row('Most people dangerously packed at once', (r) => String(r.dangerPeak))}
     ${row('Dangerous crowding, added up over everyone', (r) => `${amount(minutes(r))} minutes`)}
-    ${row('95% of the yard had left after', seconds)}</tbody></table>`;
+    ${row('95% of the yard had left after', seconds)}</tbody></table>
+    ${rival ? `<details><summary>Show what your friend announced</summary>${script(rival).map((l) => `<p>${l.at ? `${l.at} seconds later: ` : ''}“${l.text}”</p>`).join('')}</details>` : ''}
+    ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><span id="shared" role="status"></span></div>'}`;
   $('go').textContent = 'Announce it again';
   proof.hidden = first;
+}
+
+/** Shares a link that asks someone else to beat this announcement with the same crowd. */
+async function challenge(): Promise<void> {
+  const url = location.href.split('#')[0] + challengeHash(plan, options), note = $('shared');
+  const text = `Rain hits a packed festival. My announcement kept it to ${people(scene.crowd.dangerPeak)} dangerously packed at once. Can you beat me?`;
+  if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+    try { await navigator.share({ text, url }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    note.textContent = 'Copied. Paste it to a friend.';
+  } catch {
+    note.innerHTML = '<label>Copy this link: <input readonly></label>';
+    const box = note.querySelector('input')!;
+    box.value = url; box.focus(); box.select();
+  }
 }
 
 async function testCrowds(): Promise<void> {
@@ -154,13 +223,17 @@ let last = performance.now();
 function frame(now: number): void {
   const elapsed = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (phase === 'running') {
-    const until = scene.crowd.time + elapsed * Number(speed.value), begun = performance.now();
-    while (scene.crowd.time < until - DT / 2 && !scene.finished && performance.now() - begun < FRAME_BUDGET_MS) { scene.step(); announce(); }
+  if (phase === 'running' || phase === 'opening') {
+    const pace = phase === 'opening' ? OPENING_SPEED : Number(speed.value);
+    const until = scene.crowd.time + elapsed * pace, begun = performance.now();
+    while (scene.crowd.time < until - DT / 2 && !scene.finished && performance.now() - begun < FRAME_BUDGET_MS) { scene.step(); if (phase === 'running') announce(); }
+  }
+  if (phase === 'opening') playOpening();
+  else if (phase === 'running') {
     showLive();
     if (scene.finished) { phase = 'done'; showResult(); }
   }
-  view.draw(scene, plan, true, phase === 'done');
+  view.draw(scene, plan, true, phase === 'done' || phase === 'jammed');
   requestAnimationFrame(frame);
 }
 
@@ -168,6 +241,7 @@ form.addEventListener('submit', (e) => { e.preventDefault(); start(); });
 form.addEventListener('change', (e) => { if (e.target !== speed && e.target !== voice) reset({ plan: readPlan() }); });
 voice.addEventListener('change', () => { if (!voice.checked) window.speechSynthesis?.cancel(); });
 outcome.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).id === 'challenge') void challenge();
   if ((e.target as HTMLElement).id === 'suggest') { reset({ plan: ONE_SIDE_AT_A_TIME }); $('go').focus({ preventScroll: true }); }
 });
 for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) {
@@ -176,10 +250,18 @@ for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) 
 }
 $('shuffle').addEventListener('click', () => reset({ options: { ...options, seed: 1 + Math.floor(Math.random() * 999000) } }));
 repeat.addEventListener('click', () => { void testCrowds(); });
-addEventListener('hashchange', () => reset(fromHash(location.hash, plan, options)));
+take.addEventListener('click', endOpening);
+addEventListener('hashchange', () => {
+  // A link without an announcement of its own, such as a challenge, starts from the beginning.
+  if (!/gates=/.test(location.hash)) { location.reload(); return; }
+  const beat = readChallenge(location.hash);
+  reset(fromHash(location.hash, plan, options));
+  if (beat) { setRival(beat); reset(); }
+});
 new ResizeObserver(() => view.resize()).observe($('yard'));
 void document.fonts.ready.then(() => view.resize());
 
 $('calibration').innerHTML = calibration.map((c) => `<tr><th scope="row">${c.width.toFixed(1)} m</th><td>${c.measured.toFixed(2)}</td><td>${c.simulated.toFixed(2)}</td></tr>`).join('');
-reset();
+setRival(readChallenge(location.hash));
+if (root.classList.contains('opening')) phase = 'opening'; else reset();
 requestAnimationFrame(frame);

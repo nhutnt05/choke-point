@@ -25,6 +25,19 @@ canvas { display: block; width: 100%; height: clamp(250px, 52vh, 620px); }
 .key .crowded { background: #e39a00; }
 .key .danger { background: var(--danger); width: .75rem; height: .75rem; }
 
+.intro { display: none; }
+.opening body { height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
+.opening main, .opening .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.opening .desk, .opening .proof, .opening .notes { display: none; }
+.opening canvas { flex: 1 1 0; height: 0; min-height: 0; }
+.opening .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 2rem; padding: .6rem clamp(1rem, 3vw, 2.5rem) .9rem; }
+#line { font: 600 clamp(2rem, 5vw, 4rem)/1.05 "Khand", sans-serif; width: fit-content; }
+#line.spoken { background: var(--marigold); padding: .12em .35em 0; border-radius: 6px; }
+#toll { grid-row: 2; font-size: clamp(1.1rem, 2vw, 1.5rem); min-height: 1.6em; padding-top: .3rem; }
+.intro .actions { grid-column: 2; grid-row: 1 / 3; }
+.jammed #take { background: var(--tarp); color: #fff; font-size: 1.25rem; padding: .7rem 1.6rem; }
+.jammed #take:hover { background: var(--tarp-dark); }
+
 .desk { background: var(--paper); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.5rem 3rem; padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 1.6rem; }
 .script select { appearance: none; max-width: 100%; border: 0; border-bottom: 3px solid var(--marigold); border-radius: 0; cursor: pointer; padding: 0 1.3em 0 0;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2312363b' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .2em center / .6em; }
@@ -44,6 +57,9 @@ button:disabled { opacity: .55; cursor: default; }
 #go:hover { background: var(--tarp-dark); }
 
 #suggest { margin-left: .3rem; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.share input { width: min(22rem, 100%); padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 4px; }
+.outcome details p { margin: .2rem 0; }
 .outcome { display: flex; flex-direction: column; align-items: flex-start; gap: .7rem; }
 .big { font-size: clamp(1.45rem, 2.2vw, 1.9rem); }
 .live { display: flex; gap: 2.2rem; }
@@ -78,12 +94,16 @@ output { font-weight: 600; }
 @media (max-width: 860px) {
   .desk, .proof { grid-template-columns: minmax(0, 1fr); }
   canvas { height: 51vw; min-height: 195px; }
+  .opening .intro { grid-template-columns: minmax(0, 1fr); }
+  .intro .actions { grid-column: 1; grid-row: 3; padding-top: .5rem; }
+  .opening canvas { height: 0; min-height: 0; }
   .key { position: static; padding: .4rem 1rem; }
   .caption { position: static; width: fit-content; max-width: none; margin: .3rem 1rem .4rem; }
 }
 @media (max-width: 520px) {
   .lines { grid-template-columns: minmax(0, 1fr); }
   .caption { font-size: 1.15rem; }
+  .jammed #take { font-size: 1.1rem; padding-inline: 1rem; }
   .say { font-size: 1.32rem; }
   svg text, svg .tick { font-size: 19px; }
   .live { gap: 1.4rem; }

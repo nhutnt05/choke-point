@@ -25,6 +25,24 @@ export const median = (v: readonly number[]): number => {
 
 export const amount = (min: number): string => (min > 0 && min < 0.1 ? 'under 0.1' : min < 10 ? min.toFixed(1) : min.toFixed(0));
 
+export const people = (n: number): string => (n === 1 ? '1 person' : `${n} people`);
+
+/** Below 0 if a is the better result: fewest people packed at once, then least crowding in total, then fastest. */
+export function rank(a: Result, b: Result): number {
+  if (a.dangerPeak !== b.dangerPeak) return a.dangerPeak - b.dangerPeak;
+  if (Math.abs(a.dangerSeconds - b.dangerSeconds) > 1e-6) return a.dangerSeconds - b.dangerSeconds;
+  return a.clear95 === b.clear95 ? 0 : a.clear95 - b.clear95;
+}
+
+/** One line on who won a challenge, and by what. */
+export function challengeVerdict(mine: Result, theirs: Result): string {
+  const r = rank(mine, theirs);
+  if (r === 0) return `A draw: exactly the same result, ${people(mine.dangerPeak)} at once.`;
+  const by = mine.dangerPeak !== theirs.dangerPeak ? `${people(mine.dangerPeak)} packed at once, against their ${theirs.dangerPeak}`
+    : `${people(mine.dangerPeak)} at once for both, but ${mine.dangerSeconds !== theirs.dangerSeconds ? `${r < 0 ? 'less' : 'more'} crowding in total` : `${r < 0 ? 'faster' : 'slower'} to clear`}`;
+  return `${r < 0 ? 'You beat them' : 'Not beaten yet'}: ${by}.`;
+}
+
 /** One sentence on how the two announcements compare over the same random crowds. */
 export function verdict(yours: readonly Result[], theirs: readonly Result[]): string {
   const n = yours.length;

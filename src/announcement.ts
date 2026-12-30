@@ -36,6 +36,22 @@ export function toHash(plan: Plan, o: Options): string {
     + `&crowd=${o.seed}&follow=${Math.round(o.compliance * 100)}&habit=${Math.round(o.habit * 100)}`;
 }
 
+/** A challenge carries the announcement to beat, not its score: the other browser runs it again to get the score. */
+export function challengeHash(beat: Plan, o: Options): string {
+  return `#${beatPart(beat)}&crowd=${o.seed}&follow=${Math.round(o.compliance * 100)}&habit=${Math.round(o.habit * 100)}`;
+}
+
+export const beatPart = (p: Plan): string => `beat=${p.gates.map(codeOf).join('')}-${p.staggerSeconds}-${p.tellQueue ? 1 : 0}`;
+
+/** The announcement to beat, or null if the link is not a challenge. */
+export function readChallenge(hash: string): Plan | null {
+  const m = /^([amse]{3})-(\d{1,2})-([01])$/.exec(new URLSearchParams(hash.replace(/^#/, '')).get('beat') ?? '');
+  if (!m || !(STAGGERS as readonly number[]).includes(Number(m[2]))) return null;
+  return { gates: gatesFrom(m[1]!), staggerSeconds: Number(m[2]), tellQueue: m[3] === '1' };
+}
+
+const gatesFrom = (codes: string): Plan['gates'] => [...codes].map((c) => GATE_CODES[c]!) as [GateId | null, GateId | null, GateId | null];
+
 /** Reads a shared link. Anything missing or out of range falls back to the given values. */
 export function fromHash(hash: string, plan: Plan, o: Options): { plan: Plan; options: Options } {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
@@ -45,8 +61,7 @@ export function fromHash(hash: string, plan: Plan, o: Options): { plan: Plan; op
     return v >= min && v <= max ? v : fallback;
   };
   const codes = q.get('gates') ?? '';
-  const gates = /^[amse]{3}$/.test(codes)
-    ? ([...codes].map((c) => GATE_CODES[c]!) as [GateId | null, GateId | null, GateId | null]) : plan.gates;
+  const gates = /^[amse]{3}$/.test(codes) ? gatesFrom(codes) : plan.gates;
   const apart = whole('apart', 0, 40, plan.staggerSeconds);
   return {
     plan: {

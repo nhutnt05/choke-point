@@ -19,7 +19,7 @@ export class View {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly ground = document.createElement('canvas');
   private readonly rain: { x: number; y: number }[];
-  private scale = 10; private ox = 0; private oy = 0; private ratio = 1;
+  private scale = 10; private ox = 0; private oy = 0; private ratio = 1; private zoom = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement) {
@@ -29,17 +29,29 @@ export class View {
     this.resize();
   }
 
+  /** 0 shows the whole yard, 1 is close to the main gate. */
+  look(zoom: number): void {
+    if (zoom !== this.zoom) { this.zoom = zoom; this.aim(); }
+  }
+
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     this.ratio = Math.min(2, devicePixelRatio || 1);
     this.canvas.width = this.ground.width = Math.round(w * this.ratio);
     this.canvas.height = this.ground.height = Math.round(h * this.ratio);
+    this.aim();
+  }
+
+  private aim(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
     // On narrow screens the far end of the lane is cropped so that people stay visible.
     const [x0, x1] = w < 700 ? [-11, 53] : [MAP.x0, MAP.x0 + MAP.w];
     const width = x1 - x0;
-    this.scale = Math.min(w / width, h / HEIGHT) * this.ratio;
-    this.ox = (this.canvas.width - width * this.scale) / 2 - x0 * this.scale;
-    this.oy = (this.canvas.height - HEIGHT * this.scale) / 2 + TOP * this.scale;
+    const far = Math.min(w / width, h / HEIGHT), near = Math.max(far, Math.min(w / 28, h / 15));
+    const mix = (a: number, b: number): number => a + (b - a) * this.zoom;
+    this.scale = mix(far, near) * this.ratio;
+    this.ox = this.canvas.width / 2 - mix((x0 + x1) / 2, 6.5) * this.scale;
+    this.oy = this.canvas.height / 2 + mix(TOP - HEIGHT / 2, 13) * this.scale;
     this.paintGround();
   }
 
