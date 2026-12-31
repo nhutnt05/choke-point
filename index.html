@@ -19,7 +19,7 @@
     <h1>Choke Point</h1>
     <p>Rehearse the announcement before you make it.</p>
     <button type="button" id="sound" aria-pressed="false">Sound is off</button>
-    <nav aria-label="Mode"><button type="button" id="modePlan" aria-pressed="true">Plan it</button><button type="button" id="modeLive" aria-pressed="false">Live, hard</button></nav>
+    <nav aria-label="Mode"><button type="button" id="modePlan" aria-pressed="true">Plan it</button><button type="button" id="modeVenue" aria-pressed="false">Your venue</button><button type="button" id="modeLive" aria-pressed="false">Live, hard</button></nav>
   </header>
 
   <main>
@@ -46,6 +46,15 @@
       </ul>
     </section>
 
+    <form id="venue" class="venue" aria-label="Your own venue">
+      <label>People in the yard <output id="yardOut"></output><input id="yardPeople" type="range" min="100" max="1600" step="50"></label>
+      <label>Pushing in from the lane <output id="laneOut"></output><input id="lanePeople" type="range" min="0" max="250" step="10"></label>
+      <label>Main gate <select data-gate="main"></select></label>
+      <label>South gate <select data-gate="south"></select></label>
+      <label>East gate <select data-gate="east"></select></label>
+      <button type="button" id="find">Find the safest words</button>
+    </form>
+
     <div class="desk">
       <form id="announcement" class="script">
         <p class="say">
@@ -60,7 +69,7 @@
           <label>East side, use <select data-zone="2"></select></label>
           <label>Middle, use <select data-zone="1"></select></label>
           <label>West side, use <select data-zone="0"></select></label>
-          <label>Queue in the lane, <select id="queue"><option value="0">no message</option><option value="1">turn back</option></select></label>
+          <label id="queueLine">Queue in the lane, <select id="queue"><option value="0">no message</option><option value="1">turn back</option></select></label>
         </p>
         <p class="actions">
           <button id="go" type="submit">Announce it</button>
@@ -111,11 +120,20 @@
           <thead><tr><th scope="col">Gap</th><th scope="col">Experiment</th><th scope="col">Choke Point</th></tr></thead>
           <tbody id="calibration"></tbody>
         </table>
-        <p>“Dangerously packed” here means 6 or more people per square metre around someone. The model does not predict injuries, and how people respond to an announcement is assumed, not measured. The yard is fictional.</p>
+        <p>“Dangerously packed” here means 6 or more people per square metre around someone. The model does not predict injuries, and how people respond to an announcement is assumed, not measured. The yard is fictional. In “Your venue” you can change its crowd and its gates, but not its shape.</p>
         <p><strong>Use it to compare plans and start a conversation, never as a safety certificate.</strong></p>
       </details>
     </section>
   </main>
+
+  <dialog id="card" aria-label="Announcement card">
+    <div class="cardbar">
+      <label>Name of your event <input type="text" maxlength="50" placeholder="Leave empty if you like"></label>
+      <p class="actions"><button type="button" id="cardPrint">Print</button><button type="button" id="cardSave">Save as a picture</button><button type="button" id="cardShare">Share the picture</button><button type="button" id="cardCopy">Copy as text</button><button type="button" id="cardClose">Close</button></p>
+      <p role="status"></p>
+    </div>
+    <canvas role="img"></canvas>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

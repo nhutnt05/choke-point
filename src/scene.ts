@@ -21,23 +21,38 @@ export interface Options {
   compliance: number;
   /** Share of people without a named gate who leave the way they came in. */
   habit: number;
+  /** How wide each gate is, in metres. A side gate of 0 is shut. */
+  widths: Widths;
 }
 
-export const DEFAULTS: Options = { seed: 1, yardPeople: 1100, queuePeople: 230, compliance: 0.8, habit: 0.75 };
+export type Widths = Readonly<Record<GateId, number>>;
+
+export const DEFAULTS: Options = { seed: 1, yardPeople: 1100, queuePeople: 230, compliance: 0.8, habit: 0.75, widths: { main: 3, east: 3, south: 2.4 } };
 /** The announcement is made this long after the rain starts. */
 export const ANNOUNCE_AT = 10;
 export const MAX_SECONDS = 300;
 
-/** 44 x 26 m yard; a 5 m lane leads to a 3 m main gate. East gate 3 m, south gate 2.4 m, both with railings outside. */
-export const FENCES: readonly Segment[] = [
-  [0, 0, 0, 11.5], [0, 14.5, 0, 26], [0, 26, 44, 26], [44, 26, 44, 14.5], [44, 11.5, 44, 0],
-  [44, 0, 27, 0], [24.6, 0, 0, 0], [-26, 10.5, 0, 10.5], [-26, 15.5, 0, 15.5],
-  [24.6, 0, 24.6, -3], [27, 0, 27, -3], [44, 11.5, 47, 11.5], [44, 14.5, 47, 14.5],
-];
+/** What a venue can be: enough range to be useful, without more people than fit. */
+export const LIMITS = { yard: [100, 1600], lane: [0, 250], widths: { main: [1, 1.5, 2, 2.4, 3, 4, 5], side: [0, 1, 1.5, 2, 2.4, 3, 4, 5] } } as const;
+
+/** Where the middle of each gate is. The side gates have railings outside. */
+const GATE_Y = 13, SOUTH_X = 25.8;
+
+/** 44 x 26 m yard, with a 5 m lane that leads to the main gate. */
+export function fences({ main, east, south }: Widths): readonly Segment[] {
+  const [m0, m1, e0, e1] = [GATE_Y - main / 2, GATE_Y + main / 2, GATE_Y - east / 2, GATE_Y + east / 2];
+  const [s0, s1] = [SOUTH_X - south / 2, SOUTH_X + south / 2];
+  const walls: Segment[] = [
+    [0, 0, 0, m0], [0, m1, 0, 26], [0, 26, 44, 26], [44, 26, 44, e1], [44, e0, 44, 0],
+    [44, 0, s1, 0], [s0, 0, 0, 0], [-26, 10.5, 0, 10.5], [-26, 15.5, 0, 15.5],
+  ];
+  if (south) walls.push([s0, 0, s0, -3], [s1, 0, s1, -3]);
+  if (east) walls.push([44, e0, 47, e0], [44, e1, 47, e1]);
+  return walls;
+}
 const PAVILION: readonly Segment[] = [
   [16, 18, 28, 18], [28, 18, 28, 24], [28, 24, 16, 24], [16, 24, 16, 18],
 ];
-export const WALLS: readonly Segment[] = [...FENCES, ...PAVILION];
 const TARGETS: readonly Point[] = [[-28, 13], [47.5, 13], [25.8, -4], [10, 13]];
 export const GATES: readonly GateId[] = ['main', 'east', 'south'];
 /** Area the danger map covers, in metres, one cell per square metre. */
@@ -45,8 +60,21 @@ export const MAP = { x0: -26, y0: -3, w: 74, h: 30 };
 export const INSIDE = 3;
 const SHELTER_X = 6;
 
-let routes: Route[] | undefined;
-const getRoutes = (): Route[] => (routes ??= TARGETS.map((t) => new Route(t, WALLS)));
+interface Ground { walls: readonly Segment[]; routes: readonly Route[] }
+const grounds = new Map<string, Ground>();
+
+/** The walls of a venue and the ways through it, worked out once for each set of gates. */
+function groundOf(widths: Widths): Ground {
+  const key = GATES.map((g) => widths[g]).join();
+  let ground = grounds.get(key);
+  if (!ground) {
+    const walls = [...fences(widths), ...PAVILION];
+    ground = { walls, routes: TARGETS.map((t) => new Route(t, walls)) };
+    if (grounds.size > 7) grounds.delete(grounds.keys().next().value!);
+    grounds.set(key, ground);
+  }
+  return ground;
+}
 
 export interface Result {
   /** Person-seconds spent in crowding above the danger density. */
@@ -72,7 +100,8 @@ export class Scene {
   constructor(plan: Plan, options: Options) {
     this.options = options;
     const n = options.yardPeople + options.queuePeople;
-    this.crowd = new Crowd(n, WALLS, getRoutes(), (x, y) => x < -25 || x > 45.5 || y < -1.5);
+    const { walls, routes } = groundOf(options.widths);
+    this.crowd = new Crowd(n, walls, routes, (x, y) => x < -25 || x > 45.5 || y < -1.5);
     this.nextGoal = new Uint8Array(n).fill(STAY);
     this.moveAt = new Float64Array(n).fill(Infinity);
     const rand = mulberry32(options.seed);
@@ -110,8 +139,9 @@ export class Scene {
     const [listens, habit, reaction] = [rand(), rand(), 2 + 6 * rand()];
     const x = this.crowd.x[i]!, y = this.crowd.y[i]!;
     const zone = Math.min(2, Math.floor(x / (44 / 3)));
-    const named = plan.gates[zone]!;
-    const nearest = [[0, 13], [44, 13], [25.8, 0]].map(([a, b]) => (x - a!) * (x - a!) + (y - b!) * (y - b!));
+    const { widths } = this.options, told = plan.gates[zone]!;
+    const named = told !== null && widths[told] ? told : null;
+    const nearest = [[0, GATE_Y], [44, GATE_Y], [SOUTH_X, 0]].map(([a, b], g) => (widths[GATES[g]!] ? (x - a!) * (x - a!) + (y - b!) * (y - b!) : Infinity));
     const own = habit < this.options.habit ? 0 : nearest.indexOf(Math.min(...nearest));
     this.nextGoal[i] = named !== null && listens < this.options.compliance ? GATES.indexOf(named) : own;
     // East first, west last: the zone beside the busiest gate waits for it to clear.

@@ -2,15 +2,18 @@ import '@fontsource/khand/latin-600.css';
 import '@fontsource/hind/latin-400.css';
 import '@fontsource/hind/latin-600.css';
 import './style.css';
-import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, beatPart, challengeHash, fromHash, readChallenge, samePlan, script, toHash } from './announcement.ts';
+import { LEAVE_NOW, ONE_SIDE_AT_A_TIME, STAGGERS, beatPart, challengeHash, fit, fromHash, ownVenue, readChallenge, samePlan, script, toHash, when } from './announcement.ts';
+import { Card } from './card.ts';
 import { DT } from './crowd.ts';
 import { View } from './draw.ts';
 import { amount, challengeVerdict, dotChart, median, minutes, people, verdict, worstSpot } from './report.ts';
 import { Duel, sidesOf } from './duel.ts';
+import { find, peaks } from './finder.ts';
+import type { Found } from './finder.ts';
 import { Live } from './live.ts';
 import { readLive } from './orders.ts';
 import { Runner } from './runner.ts';
-import { ANNOUNCE_AT, DEFAULTS, Scene } from './scene.ts';
+import { ANNOUNCE_AT, DEFAULTS, GATES, LIMITS, Scene } from './scene.ts';
 import type { Order } from './night.ts';
 import type { GateId, Options, Plan, Result } from './scene.ts';
 import { share } from './share.ts';
@@ -38,7 +41,8 @@ let phase: 'opening' | 'jammed' | 'ready' | 'running' | 'done' = 'ready';
 let spoken = 0;
 let baseline: Result | null = null;
 const view = new View($<HTMLCanvasElement>('yard'));
-const baselineRunner = new Runner(), crowdRunner = new Runner(), rivalRunner = new Runner();
+const baselineRunner = new Runner(), crowdRunner = new Runner(), rivalRunner = new Runner(), findRunner = new Runner();
+const card = new Card();
 /** The announcement a friend dares the reader to beat, and its result once this browser has worked it out. */
 let rival: Plan | null = null, rivalResult: Result | null = null;
 /** People packed at once in the opening, if the visitor watched it to the end. */
@@ -59,21 +63,48 @@ live.onRival = () => { if (phase === 'jammed') showJam(); };
 /** Set while the opening plays for somebody who was challenged to a live night. */
 let liveDare = readLive(location.hash);
 
-/** Switches between planning one announcement and running a night live. */
-function showMode(mode: 'plan' | 'live'): void {
-  root.classList.toggle('livemode', mode === 'live');
-  $('modePlan').setAttribute('aria-pressed', String(mode === 'plan')); $('modeLive').setAttribute('aria-pressed', String(mode === 'live'));
+type Mode = 'plan' | 'venue' | 'live';
+let mode: Mode = 'plan';
+
+/** Switches between the festival yard, the reader's own venue and a live night. */
+function showMode(next: Mode): void {
+  mode = next;
+  root.classList.toggle('livemode', mode === 'live'); root.classList.toggle('venuemode', mode === 'venue');
+  for (const [id, m] of [['modePlan', 'plan'], ['modeVenue', 'venue'], ['modeLive', 'live']] as const) $(id).setAttribute('aria-pressed', String(mode === m));
+}
+
+type Venue = Pick<Options, 'yardPeople' | 'queuePeople' | 'widths'>;
+const venueOf = ({ yardPeople, queuePeople, widths }: Options): Venue => ({ yardPeople, queuePeople, widths });
+const FESTIVAL = venueOf(DEFAULTS);
+/** The reader's own venue, kept while they look at the other modes. */
+let own: Venue = FESTIVAL;
+const yardPeople = $<HTMLInputElement>('yardPeople'), lanePeople = $<HTMLInputElement>('lanePeople');
+const doors = [...document.querySelectorAll<HTMLSelectElement>('[data-gate]')];
+for (const d of doors) d.innerHTML = LIMITS.widths[d.dataset['gate'] === 'main' ? 'main' : 'side'].map((w) => `<option value="${w}">${w ? `${w} m wide` : 'shut'}</option>`).join('');
+
+function readVenue(): Venue {
+  const width = (g: GateId): number => Number(doors.find((d) => d.dataset['gate'] === g)!.value);
+  return { yardPeople: Number(yardPeople.value), queuePeople: Number(lanePeople.value), widths: { main: width('main'), east: width('east'), south: width('south') } };
 }
 
 function goLive(night: number, beat: Order[] | null = null): void {
-  baselineRunner.cancel(); crowdRunner.cancel();
+  baselineRunner.cancel(); crowdRunner.cancel(); findRunner.cancel();
   phase = 'ready';
   showMode('live'); live.open(night, beat);
   scrollTo({ top: 0, behavior: 'auto' });
   $('liveGo').focus({ preventScroll: true });
 }
 
-function goPlan(): void { live.close(); showMode('plan'); reset(); }
+/** Opens the festival yard, or the reader's own venue the way they left it. */
+function goPlan(next: 'plan' | 'venue'): void {
+  live.close(); showMode(next);
+  const venue = next === 'venue' ? own : FESTIVAL;
+  // The same yard keeps its challenge and its results; another one starts afresh.
+  reset(sameVenue(venue, options) ? {} : { options: { ...options, ...venue } });
+}
+
+const sameVenue = (a: Venue, b: Venue): boolean =>
+  a.yardPeople === b.yardPeople && a.queuePeople === b.queuePeople && GATES.every((g) => a.widths[g] === b.widths[g]);
 
 const duel = new Duel();
 /** Replays this crowd twice at once: the announcement to compare with, and the reader's own. */
@@ -127,6 +158,16 @@ function showPlan(): void {
   for (const z of zones) z.value = plan.gates[Number(z.dataset['zone'])] ?? '';
   follow.value = String(Math.round(options.compliance * 100)); habit.value = String(Math.round(options.habit * 100));
   $('followOut').textContent = `${follow.value}%`; $('habitOut').textContent = `${habit.value}%`;
+  yardPeople.value = String(options.yardPeople); lanePeople.value = String(options.queuePeople);
+  for (const d of doors) d.value = String(options.widths[d.dataset['gate'] as GateId]);
+  showPeople();
+  // A shut gate cannot be named, and without a queue there is nobody to turn back.
+  for (const z of zones) for (const o of z.options) o.hidden = o.disabled = !!o.value && !options.widths[o.value as GateId];
+  $('queueLine').hidden = !options.queuePeople;
+}
+
+function showPeople(): void {
+  $('yardOut').textContent = Number(yardPeople.value).toLocaleString('en'); $('laneOut').textContent = lanePeople.value;
 }
 
 function readPlan(): Plan {
@@ -139,10 +180,11 @@ function readPlan(): Plan {
 function reset(next: { plan?: Plan; options?: Options } = {}): void {
   // A challenge is about one crowd, so it ends when the crowd changes.
   if (next.options) { baseline = null; seen = 0; setRival(null); }
-  plan = next.plan ?? plan; options = next.options ?? options;
+  options = next.options ?? options; plan = fit(next.plan ?? plan, options);
+  if (mode === 'venue') own = venueOf(options);
   scene = new Scene(plan, options);
   phase = 'ready'; spoken = 0;
-  baselineRunner.cancel(); crowdRunner.cancel();
+  baselineRunner.cancel(); crowdRunner.cancel(); findRunner.cancel();
   hush();
   caption.hidden = true; proof.hidden = true; chart.innerHTML = ''; progress.textContent = ''; repeat.disabled = false;
   history.replaceState(null, '', toHash(plan, options) + (rival ? `&${beatPart(rival)}` : ''));
@@ -152,7 +194,7 @@ function reset(next: { plan?: Plan; options?: Options } = {}): void {
 function showReady(): void {
   $('go').textContent = 'Announce it';
   outcome.innerHTML = `<p class="big">Heavy rain has just started.</p>
-    <p>${options.yardPeople.toLocaleString('en')} people are in the yard. Another ${options.queuePeople} are in the lane, pushing in to find shelter. What do you tell them?</p>
+    <p>${options.yardPeople.toLocaleString('en')} people are in the yard. ${options.queuePeople ? `Another ${options.queuePeople} are in the lane, pushing in to find shelter. ` : ''}What do you tell them?</p>
     ${seen && !rival && samePlan(plan, LEAVE_NOW) ? `<p>“Everyone, leave now” packed ${people(seen)} together. Change the words, then announce it.</p>` : ''}
     ${rival ? `<p><b>${dare()}</b></p>` : ''}`;
 }
@@ -191,7 +233,7 @@ function showLive(): void {
   $('left').textContent = `${scene.yardLeft.toLocaleString('en')} of ${options.yardPeople.toLocaleString('en')} people have left the yard.`;
 }
 
-const seconds = (r: Result): string => (Number.isFinite(r.clear95) ? `${Math.round(r.clear95)} seconds` : 'did not clear');
+const seconds = (r: Result): string => (Number.isFinite(r.clear95) ? `${Math.round(r.clear95)} seconds` : 'not within 5 minutes');
 
 function headline(r: Result, other: Result | null): string {
   const spot = worstSpot(scene);
@@ -214,8 +256,8 @@ function showResult(): void {
     ${row('Dangerous crowding, added up over everyone', (r) => `${amount(minutes(r))} minutes`)}
     ${row('95% of the yard had left after', seconds)}</tbody></table>
     ${alone ? '' : '<button type="button" id="watch">Watch both side by side</button>'}
-    ${rival ? `<details><summary>Show what your friend announced</summary>${script(rival).map((l) => `<p>${l.at ? `${l.at} seconds later: ` : ''}“${l.text}”</p>`).join('')}</details>` : ''}
-    ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><span id="shared" role="status"></span></div><p>That was a plan. Now try it <button type="button" id="tryLive">live, when things go wrong</button></p>'}`;
+    ${rival ? `<details><summary>Show what your friend announced</summary>${script(rival).map((l) => `<p>${when(l.at)}: “${l.text}”</p>`).join('')}</details>` : ''}
+    ${first ? '' : '<div class="share"><button type="button" id="challenge">Challenge a friend</button><button type="button" id="makeCard">Make the announcement card</button><span id="shared" role="status"></span></div><p>That was a plan. Now try it <button type="button" id="tryLive">live, when things go wrong</button></p>'}`;
   $('go').textContent = 'Announce it again';
   proof.hidden = first;
 }
@@ -225,6 +267,62 @@ async function challenge(): Promise<void> {
   const url = location.href.split('#')[0] + challengeHash(plan, options);
   const text = `Rain hits a packed festival. My announcement kept it to ${people(scene.crowd.dangerPeak)} dangerously packed at once. Can you beat me?`;
   await share(text, url, $('shared'));
+}
+
+/** The card for the announcement that has just been watched. */
+function openCard(): void {
+  const mine = scene.crowd.dangerPeak;
+  card.open({ plan, options, evidence: `In one simulated crowd it packed ${mine ? people(mine) : 'nobody'} dangerously close${mine ? ' at the worst moment' : ''}${baseline ? `, against ${baseline.dangerPeak} after “Everyone, leave now”` : ''}.` });
+}
+
+/** How many different announcements this venue allows. */
+const possible = (o: Options): number => STAGGERS.length * (1 + GATES.filter((g) => o.widths[g]).length) ** 3 * (o.queuePeople ? 2 : 1);
+let found: Found | null = null;
+
+/** Searches for the best announcement for this venue and puts it into the form. */
+async function findWords(): Promise<void> {
+  reset();
+  found = null;
+  const forOptions = options;
+  outcome.innerHTML = `<p class="big">Trying announcements on your crowd…</p><p id="tries">0 runs finished</p><progress id="bar" max="1" value="0"></progress>
+    <p>This can take a minute or two. Changing anything stops it.</p>`;
+  // On a phone the result is below the controls.
+  if (outcome.getBoundingClientRect().top > innerHeight - 120) outcome.scrollIntoView({ block: 'center' });
+  let before = 0, inBatch = 0, planned = 1;
+  const show = (): void => { const n = before + inBatch, bar = $<HTMLProgressElement>('bar'); if (!bar) return; bar.value = Math.max(bar.value, Math.min(0.98, n / planned)); $('tries').textContent = `${n} runs finished`; };
+  try {
+    const result = await find(forOptions, async (jobs) => {
+      const results: Result[] = new Array(jobs.length);
+      if (jobs.length) await findRunner.run(jobs, (i, r) => { results[i] = r; inBatch++; show(); });
+      return results;
+    }, (done, total) => { before = done; inBatch = 0; planned = total; show(); });
+    if (options !== forOptions) return;
+    found = result;
+    reset({ plan: result.plan });
+    showFound(result);
+  } catch {
+    outcome.innerHTML = '<p class="big">The search stopped before it finished.</p><p>Press “Find the safest words” to try again.</p>';
+  }
+}
+
+function showFound(f: Found): void {
+  const [mine, theirs] = [peaks(f.yours), peaks(f.theirs)];
+  const slower = Math.round(median(f.yours.map((r) => r.clear95)) - median(f.theirs.map((r) => r.clear95)));
+  const pace = !Number.isFinite(slower) ? '' : Math.abs(slower) < 1 ? 'Both clear the yard equally fast.' : `They clear the yard ${Math.abs(slower)} second${Math.abs(slower) === 1 ? '' : 's'} ${slower > 0 ? 'later' : 'sooner'} than “Everyone, leave now”.`;
+  // With so few people packed either way, the words are not what this venue needs.
+  const easy = theirs <= 5, simple = samePlan(f.plan, LEAVE_NOW);
+  outcome.innerHTML = `<p class="big">${easy ? `Your gates can cope: “Everyone, leave now” packed ${theirs ? `only ${people(theirs)}` : 'nobody'} dangerously close.` : mine < theirs ? `Safer words found: ${people(mine)} dangerously packed at once, not ${theirs}.` : 'The search found nothing safer than “Everyone, leave now”. Try wider gates or fewer people.'}</p>
+    ${easy ? `<p>${simple ? 'Simple words are enough here.' : `The best words the search found packed ${mine ? people(mine) : 'nobody'}.`}</p>` : ''}
+    ${script(f.plan).map((l) => `<p>${when(l.at)}: <b>“${l.text}”</b></p>`).join('')}
+    ${simple ? '' : `<p>${pace}</p>`}
+    <div class="share"><button type="button" id="watchFound">Watch it</button><button type="button" id="cardFound">Make the announcement card</button></div>
+    <p class="small">Middle result of ${f.yours.length} random crowds that the search had not seen. It tried ${f.tried} of the ${possible(options)} announcements you can make here, so a better one may exist.</p>`;
+}
+
+function openFoundCard(): void {
+  if (!found) return;
+  const mine = peaks(found.yours), other = samePlan(found.plan, LEAVE_NOW) ? '' : `, against ${peaks(found.theirs)} after “Everyone, leave now”`;
+  card.open({ plan: found.plan, options, evidence: `In the middle one of ${found.yours.length} simulated crowds it packed ${mine ? people(mine) : 'nobody'} dangerously close${mine ? ' at the worst moment' : ''}${other}.` });
 }
 
 async function testCrowds(): Promise<void> {
@@ -283,6 +381,9 @@ outcome.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).id === 'challenge') void challenge();
   if ((e.target as HTMLElement).id === 'tryLive') goLive(1);
   if ((e.target as HTMLElement).id === 'watch') openDuel();
+  if ((e.target as HTMLElement).id === 'makeCard') openCard();
+  if ((e.target as HTMLElement).id === 'watchFound') start();
+  if ((e.target as HTMLElement).id === 'cardFound') openFoundCard();
   if ((e.target as HTMLElement).id === 'suggest') { reset({ plan: ONE_SIDE_AT_A_TIME }); $('go').focus({ preventScroll: true }); }
 });
 for (const [input, key] of [[follow, 'compliance'], [habit, 'habit']] as const) {
@@ -294,7 +395,13 @@ repeat.addEventListener('click', () => { void testCrowds(); });
 take.addEventListener('click', endOpening);
 $('duelClose').addEventListener('click', closeDuel);
 $('duelAgain').addEventListener('click', openDuel);
-$('modePlan').addEventListener('click', () => { if (live.active) goPlan(); });
+$('modePlan').addEventListener('click', () => { if (mode !== 'plan') goPlan('plan'); });
+$('modeVenue').addEventListener('click', () => { if (mode !== 'venue') goPlan('venue'); });
+const venue = $<HTMLFormElement>('venue');
+venue.addEventListener('submit', (e) => e.preventDefault());
+venue.addEventListener('input', showPeople);
+venue.addEventListener('change', () => reset({ options: { ...options, ...readVenue() } }));
+$('find').addEventListener('click', () => { void findWords(); });
 $('modeLive').addEventListener('click', () => { if (!live.active) goLive(1); });
 addEventListener('hashchange', () => {
   // A link without an announcement of its own, such as a challenge, starts from the beginning.
@@ -302,9 +409,11 @@ addEventListener('hashchange', () => {
   if (duel.active) duel.close();
   const night = readLive(location.hash);
   if (night) { goLive(night.night, night.beat); return; }
-  if (live.active) { live.close(); showMode('plan'); }
+  if (live.active) live.close();
   const beat = readChallenge(location.hash);
-  reset(fromHash(location.hash, plan, options));
+  const next = fromHash(location.hash, plan, { ...options, ...FESTIVAL });
+  showMode(ownVenue(next.options) ? 'venue' : 'plan');
+  reset(next);
   if (beat) { setRival(beat); reset(); }
 });
 new ResizeObserver(() => view.resize()).observe($('yard'));
@@ -312,6 +421,7 @@ void document.fonts.ready.then(() => view.resize());
 
 $('calibration').innerHTML = calibration.map((c) => `<tr><th scope="row">${c.width.toFixed(1)} m</th><td>${c.measured.toFixed(2)}</td><td>${c.simulated.toFixed(2)}</td></tr>`).join('');
 setRival(readChallenge(location.hash));
+if (ownVenue(options)) { own = venueOf(options); showMode('venue'); }
 if (root.classList.contains('opening')) {
   phase = 'opening';
   if (liveDare?.beat) live.dare(liveDare.night, liveDare.beat);

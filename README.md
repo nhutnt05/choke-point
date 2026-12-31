@@ -17,9 +17,34 @@ same crowd in the same rain.
 3. Press **Announce it**, then **Watch both side by side**: the same crowd with "Everyone, leave now" and with your words.
 4. Press **Test 20 random crowds** to see whether you were just lucky.
 5. Press **Challenge a friend**. They get the same crowd and your result to beat.
-6. Think it is easy? Press **Live, hard**.
+6. Press **Your venue**, set your own crowd and gates, then **Find the safest words**. Take the result with you as a card.
+7. Think it is easy? Press **Live, hard**.
 
 The whole simulation runs in your browser. There is no account to make and no server behind it.
+
+## Your venue
+
+![Your venue: 1,400 people and a narrow main gate, with the safest words the search found](public/venue.png)
+
+Set how many people there are, how wide each gate is, and which side gates are shut. **Find the safest words** then tries
+announcements on that crowd: it starts from a few obvious ones, changes one choice at a time, and compares the best four on
+five crowds. The result you see comes from five more crowds that the search never saw. It took about half a minute on
+our laptop with eight workers, and about a minute with three.
+
+| Venue | "Everyone, leave now" | Words the search found |
+|---|--:|--:|
+| The festival yard: 1,100 people, 230 in the lane | 148 (122–159) | **2** (1–5) |
+| 1,400 people, 100 in the lane, main gate only 2 m | 287 (246–321) | **4** (3–13) |
+| 800 people, both side gates shut, main gate 4 m | 2 (1–3) | 1 (0–1), but 27 s slower |
+| 600 people, south gate shut, no queue | 0 (0–2) | "Everyone, leave now" is enough |
+
+People dangerously packed at once: the median of those five crowds, with the range in brackets. Run `npm run find` to repeat
+this. The search tries 9 to 41 of up to 512 announcements, so a better one may exist.
+
+<img src="public/card.png" width="360" alt="The announcement card: what to say, when, which gates must be open, and a map">
+
+**The announcement card** is one A4 page for the person with the loudspeaker: what to say, when, which gates must be open,
+and a map. Print it, save it as a picture, or send it to the team.
 
 ## Live, hard
 
@@ -106,12 +131,15 @@ to repeat this.
 | "Dangerously packed" at 6 people per square metre | **Our choice** of threshold |
 | How many people follow an announcement | **Assumed.** You can change it on the page |
 | The yard, its 1,330 people, the rain and the trouble on live nights | **Made up** |
+| The crowd and the gates in "Your venue" | **Yours** |
 
 No video, sensor or record of a real event is used. Every result is a simulation.
 
 ## Limits
 
 - It compares plans. **It is not a safety certificate and does not predict injuries.**
+- You can change the crowd and the gates, but not the shape of the yard or where the gates are. A venue with another shape
+  needs its own model.
 - The yard is fictional, and so are the shares of people who follow instructions. The trouble on live nights is invented
   to make them hard, not taken from real events.
 - The calibration covers calm people in narrow gaps, not a panicking crowd.
@@ -124,11 +152,12 @@ npm install
 npm run dev        # open the address it prints
 npm test
 npm run calibrate  # compare the physics with the experiment again
+npm run find       # search for the safest words on four venues
 ```
 
 TypeScript, Vite, Canvas 2D and Web Workers, with no framework or simulation library. `src/crowd.ts` is the physics,
 `src/scene.ts` the yard, `src/night.ts` the live nights, `src/announcement.ts` and `src/orders.ts` the words and links,
-and `src/main.ts` and `src/live.ts` the page.
+`src/finder.ts` the search, `src/card.ts` the card, and `src/main.ts` and `src/live.ts` the page.
 
 ## How it was made
 

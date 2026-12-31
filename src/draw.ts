@@ -1,7 +1,7 @@
 /** Draws the yard from above. */
 import { DANGER_DENSITY } from './crowd.ts';
-import { FENCES, MAP } from './scene.ts';
-import type { GateId, Scene } from './scene.ts';
+import { DEFAULTS, MAP, fences } from './scene.ts';
+import type { GateId, Scene, Widths } from './scene.ts';
 
 export const COLOURS = {
   ground: '#d3dcdc', yard: '#e3e9e7', lane: '#dbe3e2', ink: '#12363b', person: '#2b5a62',
@@ -28,6 +28,7 @@ export class View {
   private readonly ground = document.createElement('canvas');
   private readonly rain: { x: number; y: number }[];
   private scale = 10; private ox = 0; private oy = 0; private ratio = 1; private zoom = 0;
+  private widths: Widths = DEFAULTS.widths;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(canvas: HTMLCanvasElement) {
@@ -82,14 +83,17 @@ export class View {
     }
     this.paintPavilion(c);
     c.strokeStyle = COLOURS.ink; c.lineCap = 'round'; c.lineWidth = Math.max(2, 0.28 * s);
-    for (const [x0, y0, x1, y1] of FENCES) {
+    for (const [x0, y0, x1, y1] of fences(this.widths)) {
       c.beginPath(); c.moveTo(this.px(x0 < -20 ? -60 : x0), this.py(y0)); c.lineTo(this.px(x1), this.py(y1)); c.stroke();
     }
     c.fillStyle = COLOURS.ink; c.textBaseline = 'middle';
     const size = Math.max(12 * this.ratio, 1.25 * s);
     c.font = `600 ${size}px ${FONT}`;
-    c.textAlign = 'left'; c.fillText('East gate', this.px(44.5), this.py(16.4));
-    c.fillText('South gate', this.px(27.6), this.py(-1.5));
+    const { east, south } = this.widths;
+    c.textAlign = 'left';
+    c.fillText('East gate', this.px(44.5), this.py(16.4));
+    if (!east) c.fillText('shut', this.px(44.5), this.py(16.4) + size);
+    c.fillText(south ? 'South gate' : 'South gate shut', this.px(south ? 26.4 + south / 2 : 22), this.py(-1.5));
     c.textAlign = 'right'; c.fillText('Main gate', this.px(-0.6), this.py(17));
     c.fillText('Lane', this.px(-0.6), this.py(9));
   }
@@ -112,6 +116,7 @@ export class View {
 
   draw(scene: Scene, sides: Sides, raining: boolean, done: boolean, shut: GateId | null = null): void {
     const { ctx } = this;
+    if (scene.options.widths !== this.widths) { this.widths = scene.options.widths; this.paintGround(); }
     ctx.drawImage(this.ground, 0, 0);
     this.drawZones(sides);
     this.drawHeat(scene, done);
